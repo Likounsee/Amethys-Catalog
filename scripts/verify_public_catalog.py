@@ -28,6 +28,8 @@ def main() -> None:
     manifest = json.loads((PUBLIC / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["manifest_schema_version"] == 2
     assert manifest["catalog_schema_version"] == 3
+    assert manifest["generated_at"].endswith("Z"), "manifest generated_at must use canonical UTC Z format"
+    assert manifest["catalog_version"] == manifest["generated_at"]
     assert manifest["game_count"] > 0
     assert manifest["shards"]["game_count"] == manifest["game_count"]
     assert manifest.get("promotion_count", 0) >= 0

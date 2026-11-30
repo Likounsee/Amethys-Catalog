@@ -356,7 +356,7 @@ def main() -> None:
     igdb_to_amethys, known_ids, previous_external, source_ids = load_identity_state()
     next_amethys_id = max(known_ids | {1_000_000}) + 1
     token = get_token(client_id, client_secret)
-    generated_at = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    generated_at = dt.datetime.now(dt.timezone.utc).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     DB_PATH.unlink(missing_ok=True)
     connection = sqlite3.connect(DB_PATH)

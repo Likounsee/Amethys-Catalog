@@ -47,7 +47,7 @@ class CompanyCreditTests(unittest.TestCase):
         self.assertEqual(
             company_credits({
                 "involved_companies": [
-                    {"company": {"name": "Bad\\0Name"}, "developer": True}
+                    {"company": {"name": "Bad\x00Name"}, "developer": True}
                 ]
             }),
             (None, None),

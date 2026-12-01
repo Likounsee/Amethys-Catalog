@@ -7,6 +7,8 @@ CREATE TABLE games (
     amethys_id       INTEGER PRIMARY KEY CHECK (amethys_id > 0),
     igdb_id          INTEGER UNIQUE,
     name             TEXT NOT NULL,
+    developer        TEXT,
+    publisher        TEXT,
     slug             TEXT,
     summary          TEXT,
     release_date     TEXT,

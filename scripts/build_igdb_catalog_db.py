@@ -357,7 +357,10 @@ def company_credits(game: dict) -> tuple[str | None, str | None]:
         company = credit.get("company")
         if not isinstance(company, dict):
             continue
-        name = str(company.get("name") or "").strip()
+        raw_name = company.get("name")
+        if not isinstance(raw_name, str):
+            continue
+        name = raw_name.strip()
         if not name or "\0" in name:
             continue
         if credit.get("developer") is True:
@@ -571,7 +574,7 @@ def main() -> None:
         connection.executemany(
             "INSERT INTO catalog_meta(key, value) VALUES (?, ?)",
             [
-                ("schema_version", "3"),
+                ("schema_version", "4"),
                 ("source", "IGDB"),
                 ("platform_filter", "Windows PC (IGDB platform 6)"),
                 ("category_filter", "0"),

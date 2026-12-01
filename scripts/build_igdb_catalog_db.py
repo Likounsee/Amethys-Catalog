@@ -347,6 +347,35 @@ def import_store_promotions(connection: sqlite3.Connection, generated_at: str) -
     return imported
 
 
+def company_credits(game: dict) -> tuple[str | None, str | None]:
+    """Return bounded, deterministic developer and publisher display names."""
+    developers: set[str] = set()
+    publishers: set[str] = set()
+    for credit in game.get("involved_companies") or []:
+        if not isinstance(credit, dict):
+            continue
+        company = credit.get("company")
+        if not isinstance(company, dict):
+            continue
+        name = str(company.get("name") or "").strip()
+        if not name or "\\0" in name:
+            continue
+        if credit.get("developer") is True:
+            developers.add(name)
+        if credit.get("publisher") is True:
+            publishers.add(name)
+
+    def format_names(names: set[str]) -> str | None:
+        accepted: list[str] = []
+        for name in sorted(names, key=str.casefold):
+            candidate = ", ".join((*accepted, name))
+            if len(candidate.encode("utf-8")) <= 512:
+                accepted.append(name)
+        return ", ".join(accepted) or None
+
+    return format_names(developers), format_names(publishers)
+
+
 def main() -> None:
     client_id = os.environ.get("IGDB_CLIENT_ID", "").strip()
     client_secret = os.environ.get("IGDB_CLIENT_SECRET", "").strip()
@@ -372,6 +401,7 @@ def main() -> None:
     last_igdb_id = 0
     fields = (
         "id,name,category,version_parent,slug,summary,first_release_date,cover.image_id,genres.name,"
+        "involved_companies.company.name,involved_companies.developer,involved_companies.publisher,"
         "external_games.uid,external_games.name,external_games.url,"
         "external_games.external_game_source.name"
     )
@@ -487,14 +517,15 @@ def main() -> None:
                         str(item.get("name", "")).strip()
                         for item in game.get("genres", []) if item.get("name")
                     })
+                    developer, publisher = company_credits(game)
                     connection.execute(
                         """INSERT INTO games
-                           (amethys_id, igdb_id, name, slug, summary, release_date,
-                            cover_url, genres_json, updated_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                        (amethys_id, igdb_id, name, game.get("slug"), game.get("summary"),
-                         release_date, cover_url, json.dumps(genres, ensure_ascii=False),
-                         generated_at),
+                           (amethys_id, igdb_id, name, developer, publisher, slug,
+                            summary, release_date, cover_url, genres_json, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (amethys_id, igdb_id, name, developer, publisher, game.get("slug"),
+                         game.get("summary"), release_date, cover_url,
+                         json.dumps(genres, ensure_ascii=False), generated_at),
                     )
                     connection.execute(
                         "INSERT INTO game_source_ids(source, external_id, amethys_id) VALUES (?, ?, ?)",
@@ -652,8 +683,8 @@ def main() -> None:
         shard_manifest.append(info)
 
     cursor = connection.execute(
-        """SELECT g.igdb_id, g.amethys_id, g.name, g.slug, g.summary,
-                  g.release_date, g.cover_url, g.genres_json,
+        """SELECT g.igdb_id, g.amethys_id, g.name, g.developer, g.publisher,
+                  g.slug, g.summary, g.release_date, g.cover_url, g.genres_json,
                   s.store, s.external_id, s.store_name, s.store_url
            FROM games AS g
            LEFT JOIN game_stores AS s ON s.amethys_id = g.amethys_id
@@ -676,6 +707,8 @@ def main() -> None:
                 "amethys_id": int(row["amethys_id"]),
                 "igdb_id": game_id,
                 "name": row["name"],
+                "developer": row["developer"],
+                "publisher": row["publisher"],
                 "slug": row["slug"],
                 "summary": row["summary"],
                 "release_date": row["release_date"],
@@ -721,7 +754,7 @@ def main() -> None:
 
     manifest = {
         "manifest_schema_version": 2,
-        "catalog_schema_version": 3,
+        "catalog_schema_version": 4,
         "catalog_version": generated_at,
         "generated_at": generated_at,
         "source": "IGDB",

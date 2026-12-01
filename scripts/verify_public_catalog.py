@@ -87,7 +87,7 @@ def main() -> None:
                     isinstance(credit, str)
                     and credit.strip()
                     and len(credit.encode("utf-8")) <= 512
-                    and "\\0" not in credit
+                    and "\0" not in credit
                 ), f"game {game_id} has invalid {credit_field} metadata"
             stores = record.get("stores", [])
             assert isinstance(stores, list), (

@@ -27,7 +27,7 @@ def sha256(data: bytes) -> str:
 def main() -> None:
     manifest = json.loads((PUBLIC / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["manifest_schema_version"] == 2
-    assert manifest["catalog_schema_version"] == 3
+    assert manifest["catalog_schema_version"] == 4
     assert manifest["generated_at"].endswith("Z"), "manifest generated_at must use canonical UTC Z format"
     assert manifest["catalog_version"] == manifest["generated_at"]
     assert manifest["game_count"] > 0
@@ -81,6 +81,14 @@ def main() -> None:
             assert cover_url is None or (
                 isinstance(cover_url, str) and is_valid_cover_url(cover_url)
             ), f"game {game_id} has an invalid cover URL"
+            for credit_field in ("developer", "publisher"):
+                credit = record.get(credit_field)
+                assert credit is None or (
+                    isinstance(credit, str)
+                    and credit.strip()
+                    and len(credit.encode("utf-8")) <= 512
+                    and "\\0" not in credit
+                ), f"game {game_id} has invalid {credit_field} metadata"
             stores = record.get("stores", [])
             assert isinstance(stores, list), (
                 f"game {game_id} has an invalid store identity list"

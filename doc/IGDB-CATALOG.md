@@ -8,7 +8,7 @@ Le catalogue maître appartient à Amethys : ses identifiants, son format public
 
 - `manifest.json` : version, nombre de jeux, empreintes SHA-256 et description des fragments.
 - `index/games-index.json.zst` : index de recherche hors ligne, limité à `amethys_id`, nom et slug.
-- `shards/{bucket}.json.zst` : fiches détaillées, identités génériques de sources (`source_ids`) et identités de boutiques, partitionnées par plages d'ID Amethys.
+- `shards/{bucket}.json.zst` : fiches détaillées (dont les crédits développeur/éditeur facultatifs), identités génériques de sources (`source_ids`) et identités de boutiques, partitionnées par plages d'ID Amethys.
 - `metadata/genres.json` : liste des genres.
 
 La base SQLite complète et ses 150 Mo décompressés restent des artefacts de construction temporaires : ils ne sont pas publiés et ne sont jamais téléchargés par défaut par les utilisateurs.

@@ -358,7 +358,7 @@ def company_credits(game: dict) -> tuple[str | None, str | None]:
         if not isinstance(company, dict):
             continue
         name = str(company.get("name") or "").strip()
-        if not name or "\\0" in name:
+        if not name or "\0" in name:
             continue
         if credit.get("developer") is True:
             developers.add(name)

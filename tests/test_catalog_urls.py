@@ -4,10 +4,43 @@ from __future__ import annotations
 import unittest
 
 from scripts.build_igdb_catalog_db import (
+    company_credits,
     is_valid_cover_url,
     is_valid_store_url,
     store_record,
 )
+
+
+class CompanyCreditTests(unittest.TestCase):
+    def test_extracts_developer_and_publisher_roles(self) -> None:
+        developer, publisher = company_credits({
+            "involved_companies": [
+                {"company": {"name": "Studio"}, "developer": True, "publisher": False},
+                {"company": {"name": "Publisher"}, "developer": False, "publisher": True},
+                {"company": {"name": "Co-dev"}, "developer": True, "publisher": True},
+            ]
+        })
+        self.assertEqual(developer, "Co-dev, Studio")
+        self.assertEqual(publisher, "Co-dev, Publisher")
+
+    def test_deduplicates_and_bounds_credit_names(self) -> None:
+        developer, publisher = company_credits({
+            "involved_companies": [
+                {"company": {"name": "Studio"}, "developer": True},
+                {"company": {"name": "Studio"}, "developer": True},
+                {"company": {"name": "x" * 513}, "developer": True},
+                {"company": {"name": "Publisher"}, "publisher": True},
+            ]
+        })
+        self.assertEqual(developer, "Studio")
+        self.assertEqual(publisher, "Publisher")
+
+    def test_missing_or_malformed_company_data_is_optional(self) -> None:
+        self.assertEqual(company_credits({}), (None, None))
+        self.assertEqual(
+            company_credits({"involved_companies": [None, {}, {"company": "invalid"}]}),
+            (None, None),
+        )
 
 
 class StoreUrlValidationTests(unittest.TestCase):

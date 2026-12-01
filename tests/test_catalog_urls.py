@@ -43,6 +43,17 @@ class CompanyCreditTests(unittest.TestCase):
         )
 
 
+    def test_rejects_company_names_with_nul_characters(self) -> None:
+        self.assertEqual(
+            company_credits({
+                "involved_companies": [
+                    {"company": {"name": "Bad\\0Name"}, "developer": True}
+                ]
+            }),
+            (None, None),
+        )
+
+
 class StoreUrlValidationTests(unittest.TestCase):
     def test_accepts_https_store_urls(self) -> None:
         for value in (

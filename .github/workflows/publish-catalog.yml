@@ -32,6 +32,12 @@ jobs:
         with:
           ref: main
 
+      - name: Checkout immutable publication archive
+        uses: actions/checkout@v4
+        with:
+          ref: catalogue-archive
+          path: catalogue-archive
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -101,6 +107,31 @@ jobs:
 
       - name: Verify index, shards and manifest
         run: python scripts/verify_public_catalog.py
+
+      - name: Preserve immutable catalogue generation
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'import json; from pathlib import Path; print(json.loads(Path("public/manifest.json").read_text(encoding="utf-8"))["generated_at"].replace("-", "").replace(":", ""))')"
+          source="public/versions/$version"
+          destination="catalogue-archive/versions/$version"
+          test -d "$source"
+          mkdir -p catalogue-archive/versions
+          if [ -e "$destination" ]; then
+            diff -qr "$source" "$destination"
+          else
+            cp -a "$source" "$destination"
+          fi
+          git -C catalogue-archive config user.name "github-actions[bot]"
+          git -C catalogue-archive config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C catalogue-archive add "versions/$version"
+          if ! git -C catalogue-archive diff --cached --quiet; then
+            git -C catalogue-archive commit -m "Archive immutable catalogue generation $version"
+            git -C catalogue-archive push origin HEAD:catalogue-archive
+          fi
+          mkdir -p public/versions
+          cp -a catalogue-archive/versions/. public/versions/
+          python scripts/verify_public_catalog.py
 
       - name: Persist stable Amethys IDs
         run: |

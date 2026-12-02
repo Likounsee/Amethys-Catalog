@@ -56,7 +56,7 @@ jobs:
 
       - name: Validate generator and SQLite schema
         run: |
-          python -m py_compile scripts/build_igdb_catalog_db.py scripts/verify_public_catalog.py
+          python -m py_compile scripts/build_igdb_catalog_db.py scripts/verify_public_catalog.py scripts/verify_published_catalog.py
           python - <<'PY'
           import sqlite3
           from pathlib import Path

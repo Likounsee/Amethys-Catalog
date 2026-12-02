@@ -7,6 +7,7 @@ on:
       - "scripts/build_igdb_catalog_db.py"
       - "scripts/catalog_schema.sql"
       - "scripts/verify_public_catalog.py"
+      - "scripts/verify_published_catalog.py"
       - "catalogs/store-promotions-v1.json"
       - "tests/**"
       - ".github/workflows/publish-catalog.yml"
@@ -178,6 +179,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
@@ -187,3 +189,18 @@ jobs:
       - name: Publish catalogue
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Checkout catalogue verifier
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify published manifest and every referenced asset
+        env:
+          CATALOG_PAGES_URL: ${{ steps.deployment.outputs.page_url }}
+        run: python scripts/verify_published_catalog.py "$CATALOG_PAGES_URL"

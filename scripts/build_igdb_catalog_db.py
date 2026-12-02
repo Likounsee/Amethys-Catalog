@@ -607,9 +607,13 @@ def main() -> None:
 
     # Export a compact offline search index and lazily downloaded detail shards.
     public_dir = ROOT / "public"
-    index_dir = public_dir / "index"
-    shards_dir = public_dir / "shards"
-    metadata_dir = public_dir / "metadata"
+    # The timestamp is already canonical UTC. Removing separators produces a
+    # stable, URL-safe immutable generation segment (for example 20261202T161800Z).
+    catalog_path_version = generated_at.replace("-", "").replace(":", "")
+    version_dir = public_dir / "versions" / catalog_path_version
+    index_dir = version_dir / "index"
+    shards_dir = version_dir / "shards"
+    metadata_dir = version_dir / "metadata"
     for directory in (index_dir, shards_dir, metadata_dir):
         directory.mkdir(parents=True, exist_ok=True)
 
@@ -756,7 +760,7 @@ def main() -> None:
     )
 
     manifest = {
-        "manifest_schema_version": 2,
+        "manifest_schema_version": 3,
         "catalog_schema_version": 4,
         "catalog_version": generated_at,
         "generated_at": generated_at,
@@ -774,7 +778,7 @@ def main() -> None:
         "shards": {
             "scheme": "amethys-id-range-v1",
             "bucket_size": shard_size,
-            "path_template": "shards/{bucket:06d}.json.zst",
+            "path_template": f"versions/{catalog_path_version}/shards/{{bucket:06d}}.json.zst",
             "game_count": inserted_games,
             "files": shard_manifest,
         },

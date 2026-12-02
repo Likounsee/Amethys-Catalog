@@ -7,7 +7,6 @@ This repository is deliberately separate from the launcher source code. Its GitH
 ## Published format
 
 - `manifest.json`: version, counts, checksums and shard layout.
-- `index/games-index.json.zst`: compact offline search index containing only Amethys ID, name and slug.
 - `versions/{generation}/index/games-index.json.zst`: immutable compact offline search index.
 - `versions/{generation}/shards/{bucket}.json.zst`: immutable detail shards grouped by Amethys ID range.
 - `versions/{generation}/metadata/genres.json`: immutable shared genre list.

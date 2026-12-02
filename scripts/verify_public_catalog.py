@@ -26,10 +26,15 @@ def sha256(data: bytes) -> str:
 
 def main() -> None:
     manifest = json.loads((PUBLIC / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["manifest_schema_version"] == 2
+    assert manifest["manifest_schema_version"] == 3
     assert manifest["catalog_schema_version"] == 4
     assert manifest["generated_at"].endswith("Z"), "manifest generated_at must use canonical UTC Z format"
     assert manifest["catalog_version"] == manifest["generated_at"]
+    version_path = manifest["generated_at"].replace("-", "").replace(":", "")
+    version_prefix = f"versions/{version_path}"
+    assert manifest["search_index"]["file"] == f"{version_prefix}/index/games-index.json.zst"
+    assert manifest["metadata"]["genres"]["file"] == f"{version_prefix}/metadata/genres.json"
+    assert manifest["shards"]["path_template"] == f"{version_prefix}/shards/{{bucket:06d}}.json.zst"
     assert manifest["game_count"] > 0
     assert manifest["shards"]["game_count"] == manifest["game_count"]
     assert manifest.get("promotion_count", 0) >= 0
@@ -69,6 +74,7 @@ def main() -> None:
     verified_promotions = 0
     shard_promotions: dict[int, list[dict]] = {}
     for item in manifest["shards"]["files"]:
+        assert item["file"] == f"{version_prefix}/shards/{item['bucket']:06d}.json.zst"
         path = PUBLIC / item["file"]
         compressed = path.read_bytes()
         assert len(compressed) == item["compressed_size"], item["file"]

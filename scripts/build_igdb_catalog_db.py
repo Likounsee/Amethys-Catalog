@@ -20,12 +20,18 @@ from pathlib import Path
 
 import zstandard
 
+try:
+    from .price_source_policy import load_approved_price_sources
+except ImportError:  # Executed directly by the catalogue workflow.
+    from price_source_policy import load_approved_price_sources
+
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "scripts" / "catalog_schema.sql"
 MASTER_JSON = ROOT / "catalogs" / "master-games-v1.json"
 REGISTRY_PATH = ROOT / "catalogs" / "amethys-id-registry.json"
 PROMOTIONS_PATH = ROOT / "catalogs" / "store-promotions-v1.json"
 PRICES_PATH = ROOT / "catalogs" / "store-prices-v1.json"
+APPROVED_PRICE_SOURCES_PATH = ROOT / "catalogs" / "approved-price-sources.json"
 DB_PATH = ROOT / "catalog.db"
 COMPRESSED_PATH = ROOT / "catalog.db.zst"
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"
@@ -402,6 +408,7 @@ def import_store_promotions(connection: sqlite3.Connection, generated_at: str) -
 
 def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> int:
     """Import verified regional price snapshots without inventing validity windows."""
+    approved_sources = load_approved_price_sources(APPROVED_PRICE_SOURCES_PATH)
     if not PRICES_PATH.is_file():
         raise RuntimeError(f"Store price feed is missing: {PRICES_PATH}")
     document = json.loads(PRICES_PATH.read_text(encoding="utf-8"))
@@ -467,6 +474,10 @@ def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> in
             )
         if not isinstance(source, str) or not source.strip() or len(source) > 128:
             raise ValueError(f"Price {price_id} has an invalid source identifier")
+        if source not in approved_sources:
+            raise ValueError(
+                f"Price {price_id} uses source {source!r}, which is not approved for production"
+            )
         if source == "steam-storefront-appdetails-experimental":
             raise ValueError(
                 f"Price {price_id} comes from an experimental Steam endpoint and cannot be published"

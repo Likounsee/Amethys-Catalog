@@ -7,6 +7,7 @@ from scripts.build_igdb_catalog_db import (
     company_credits,
     is_valid_cover_url,
     is_valid_store_url,
+    is_valid_store_identity,
     store_record,
 )
 
@@ -119,6 +120,38 @@ class StoreUrlValidationTests(unittest.TestCase):
         ):
             with self.subTest(value=value):
                 self.assertFalse(is_valid_cover_url(value))
+
+
+class StorefrontEligibilityTests(unittest.TestCase):
+    def test_requires_supported_store_nonempty_product_id_and_official_url(self) -> None:
+        self.assertTrue(
+            is_valid_store_identity(
+                "steam", "570", "https://store.steampowered.com/app/570/"
+            )
+        )
+        self.assertTrue(
+            is_valid_store_identity(
+                "gog", "123", "https://www.gog.com/game/example"
+            )
+        )
+        self.assertTrue(
+            is_valid_store_identity(
+                "epic", "abc", "https://store.epicgames.com/p/example"
+            )
+        )
+
+    def test_rejects_missing_or_invalid_commercial_identity(self) -> None:
+        invalid = (
+            ("steam", "", "https://store.steampowered.com/app/570/"),
+            ("steam", None, "https://store.steampowered.com/app/570/"),
+            ("steam", "570", None),
+            ("steam", "570", "https://attacker.example/app/570/"),
+            ("unknown", "570", "https://example.com/app/570/"),
+            (None, "570", "https://store.steampowered.com/app/570/"),
+        )
+        for store, external_id, url in invalid:
+            with self.subTest(store=store, external_id=external_id, url=url):
+                self.assertFalse(is_valid_store_identity(store, external_id, url))
 
 
 class StoreRecordTests(unittest.TestCase):

@@ -11,10 +11,10 @@ import zstandard
 
 try:
     # Works when invoked as a module from the repository root.
-    from scripts.build_igdb_catalog_db import STORE_URL_HOSTS, iso_currency_minor_unit_exponent, is_valid_cover_url, is_valid_store_url
+    from scripts.build_igdb_catalog_db import STORE_URL_HOSTS, iso_currency_minor_unit_exponent, is_valid_cover_url, is_valid_store_url, price_is_fresh
 except ModuleNotFoundError:
     # Direct script execution puts scripts/, not the repository root, on sys.path.
-    from build_igdb_catalog_db import STORE_URL_HOSTS, iso_currency_minor_unit_exponent, is_valid_cover_url, is_valid_store_url
+    from build_igdb_catalog_db import STORE_URL_HOSTS, iso_currency_minor_unit_exponent, is_valid_cover_url, is_valid_store_url, price_is_fresh
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
@@ -60,6 +60,8 @@ def main() -> None:
     assert manifest["shards"]["game_count"] == manifest["game_count"]
     assert manifest.get("promotion_count", 0) >= 0
     assert manifest.get("price_count", 0) >= 0
+    assert manifest.get("fresh_price_count", 0) >= 0
+    assert manifest.get("price_freshness_window_seconds") == 48 * 60 * 60
 
     index_meta = manifest["search_index"]
     index_path = PUBLIC / index_meta["file"]
@@ -97,6 +99,9 @@ def main() -> None:
     verified_source_identities = 0
     verified_promotions = 0
     verified_prices = 0
+    fresh_price_count = 0
+    latest_price_checked_at = None
+    expected_price_rows: dict[int, list] = {}
     shard_promotions: dict[int, list[dict]] = {}
     store_games: dict[str, set[int]] = {}
     store_identity_counts: dict[str, int] = {}
@@ -210,6 +215,33 @@ def main() -> None:
                 assert identity not in seen_prices, f"game {game_id} repeats regional price {identity}"
                 seen_prices.add(identity)
                 verified_prices += 1
+                checked_at = price["checked_at"]
+                if latest_price_checked_at is None or checked_at > latest_price_checked_at:
+                    latest_price_checked_at = checked_at
+                if price_is_fresh(price, manifest["generated_at"]):
+                    fresh_price_count += 1
+            fresh_prices = [
+                price for price in prices
+                if price_is_fresh(price, manifest["generated_at"])
+            ]
+            if fresh_prices:
+                matching_stores = [
+                    {
+                        "store": store.get("store"),
+                        "external_id": store.get("external_id"),
+                        "name": store.get("name"),
+                        "url": store.get("url"),
+                    }
+                    for store in stores
+                    if any(
+                        price.get("store") == store.get("store")
+                        and price.get("external_id") == store.get("external_id")
+                        and price.get("source_url") == store.get("url")
+                        for price in fresh_prices
+                    )
+                ]
+                assert matching_stores, f"game {game_id} has fresh prices without a store identity"
+                expected_price_rows[game_id] = [game_id, fresh_prices, matching_stores]
             source_ids = record.get("source_ids", [])
             assert isinstance(source_ids, list), (
                 f"game {game_id} has an invalid source identity list"
@@ -272,6 +304,39 @@ def main() -> None:
     assert verified_prices == manifest.get("price_count", 0), (
         "manifest price count does not match detail shards"
     )
+    assert fresh_price_count == manifest.get("fresh_price_count", 0), (
+        "manifest fresh price count does not match detail shards"
+    )
+    assert latest_price_checked_at == manifest.get("latest_price_checked_at"), (
+        "manifest latest price timestamp does not match detail shards"
+    )
+    regional_price_index = manifest.get("regional_prices_index")
+    if expected_price_rows:
+        assert isinstance(regional_price_index, dict), (
+            "fresh regional prices exist but the sidecar index is missing"
+        )
+        assert regional_price_index.get("records") == len(expected_price_rows)
+        assert regional_price_index.get("record_fields") == ["amethys_id", "prices", "stores"]
+        assert regional_price_index.get("file") == (
+            f"{version_prefix}/index/regional-prices-index.json.zst"
+        )
+        price_index_path = PUBLIC / regional_price_index["file"]
+        price_index_bytes = price_index_path.read_bytes()
+        assert len(price_index_bytes) == regional_price_index["compressed_size"]
+        assert sha256(price_index_bytes) == regional_price_index["compressed_sha256"]
+        price_index_raw = decompress_and_verify(
+            price_index_bytes, regional_price_index, regional_price_index["file"]
+        )
+        price_index_rows = json.loads(price_index_raw)
+        expected_rows = [expected_price_rows[game_id] for game_id in sorted(expected_price_rows)]
+        assert price_index_rows == expected_rows, (
+            "regional price sidecar does not match fresh prices and store identities in detail shards"
+        )
+        assert sum(len(row[1]) for row in price_index_rows) == fresh_price_count
+    else:
+        assert regional_price_index is None, (
+            "regional price sidecar must be omitted when no fresh prices exist"
+        )
     assert all(
         search_promotions[game_id] == shard_promotions.get(game_id, [])
         for game_id in ids

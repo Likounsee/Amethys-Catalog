@@ -178,6 +178,7 @@ class StoreRecordTests(unittest.TestCase):
             "Ubisoft Connect": ("ubisoft", "https://store.ubisoft.com/game/example"),
             "Battle.net": ("battle-net", "https://us.shop.battle.net/en-us/product/example"),
             "Amazon Games": ("amazon-games", "https://gaming.amazon.com/"),
+            "Amazon ADG": ("amazon-games", "https://www.amazon.com/dp/B000000000/"),
             "Humble Store": ("humble", "https://www.humblebundle.com/store/example"),
         }
         for provider, (store, url) in providers.items():

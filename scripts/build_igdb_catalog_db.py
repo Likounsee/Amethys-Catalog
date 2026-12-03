@@ -1007,6 +1007,10 @@ def main() -> None:
     }
     write_json(public_dir / "manifest.json", manifest)
 
+    source_platform_summary = {
+        name: dict(sorted(platforms.items()))
+        for name, platforms in sorted(external_source_platform_counts.items())
+    }
     print(
         f"Built {inserted_games} Windows PC games with {inserted_stores} supported store identities; "
         f"and skipped {skipped_duplicate_store_ids} duplicate store identities; "
@@ -1014,7 +1018,7 @@ def main() -> None:
         f"without verified store identity={inserted_games - store_product_count}; "
         f"by store={store_coverage}; "
         f"IGDB external sources={dict(sorted(external_source_counts.items()))}; "
-        f"source platforms={{{', '.join(f'{name!r}: {dict(sorted(platforms.items()))!r}' for name, platforms in sorted(external_source_platform_counts.items()))}}}; "
+        f"source platforms={source_platform_summary}; "
         f"published {inserted_promotions} verified promotions and {inserted_prices} regional prices "
         f"across {len(shard_manifest)} detail shards. "
         f"Search index={index_info['compressed_size']:,} bytes."

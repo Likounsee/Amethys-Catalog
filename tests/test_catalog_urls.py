@@ -196,6 +196,21 @@ class StoreRecordTests(unittest.TestCase):
                     (store, "product-123", "Example Game", url),
                 )
 
+    def test_does_not_treat_amazon_asin_or_luna_as_amazon_games(self) -> None:
+        for provider in ("Amazon", "Amazon Luna"):
+            with self.subTest(provider=provider):
+                self.assertIsNone(
+                    store_record(
+                        {"name": "Example Game"},
+                        {
+                            "external_game_source": {"name": provider},
+                            "uid": "amazon-product-123",
+                            "name": "Example Game",
+                            "url": "https://www.amazon.com/dp/B000000000/",
+                        },
+                    )
+                )
+
     def test_builds_steam_url_when_provider_url_is_missing(self) -> None:
         result = store_record(
             {"name": "Dota 2"},

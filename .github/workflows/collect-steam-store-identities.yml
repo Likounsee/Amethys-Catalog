@@ -1,0 +1,63 @@
+name: Official Steam store identity audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_official_api:
+        description: Confirm this uses Steamworks IStoreService and downloads the public game list
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: official-steam-store-identity-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: inputs.confirm_official_api == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout catalogue
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate collector and focused tests
+        run: |
+          python -m py_compile scripts/collect_steam_store_catalog.py
+          python -m unittest discover -s tests -p "test_steam_store_catalog.py" -v
+
+      - name: Require Steam Web API key
+        env:
+          STEAM_WEB_API_KEY: ${{ secrets.STEAM_WEB_API_KEY }}
+        run: |
+          if [ -z "$STEAM_WEB_API_KEY" ]; then
+            echo "::error::Configure STEAM_WEB_API_KEY in repository Actions secrets before running this audit."
+            exit 1
+          fi
+
+      - name: Collect and cross-check official Steam game identities
+        env:
+          STEAM_WEB_API_KEY: ${{ secrets.STEAM_WEB_API_KEY }}
+        run: |
+          python scripts/collect_steam_store_catalog.py \
+            --registry catalogs/amethys-id-registry.json \
+            --output artifacts/steam-store-app-list.json
+
+      - name: Upload private audit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-steam-store-identity-audit-${{ github.run_id }}
+          path: artifacts/steam-store-app-list.json
+          if-no-files-found: error
+          retention-days: 14

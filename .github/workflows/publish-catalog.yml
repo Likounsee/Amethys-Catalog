@@ -52,8 +52,8 @@ jobs:
             exit 1
           }
 
-      - name: Install Zstandard encoder
-        run: python -m pip install --disable-pip-version-check zstandard==0.25.0
+      - name: Install catalogue validation dependencies
+        run: python -m pip install --disable-pip-version-check zstandard==0.25.0 iso4217==1.16.20260101
 
       - name: Validate generator and SQLite schema
         run: |

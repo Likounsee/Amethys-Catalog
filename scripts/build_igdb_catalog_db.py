@@ -166,6 +166,22 @@ def load_identity_state() -> tuple[
     return igdb_to_amethys, known_ids, previous_external, source_ids
 
 
+def iso_currency_minor_unit_exponent(currency: str) -> int:
+    """Return the ISO 4217 minor-unit exponent for a currency code."""
+    if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha() or currency != currency.upper():
+        raise ValueError("currency must be an uppercase ISO currency code")
+    if currency in {
+        "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW",
+        "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF",
+    }:
+        return 0
+    if currency in {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}:
+        return 3
+    if currency in {"CLF", "UYW"}:
+        return 4
+    return 2
+
+
 STORE_URL_HOSTS = {
     "steam": ("steampowered.com",),
     "gog": ("gog.com",),
@@ -422,6 +438,12 @@ def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> in
             raise ValueError(f"Price {price_id} has an invalid regular price")
         if not isinstance(exponent, int) or isinstance(exponent, bool) or not 0 <= exponent <= 4:
             raise ValueError(f"Price {price_id} has an invalid minor-unit exponent")
+        expected_exponent = iso_currency_minor_unit_exponent(currency)
+        if exponent != expected_exponent:
+            raise ValueError(
+                f"Price {price_id} currency {currency} requires minor-unit exponent "
+                f"{expected_exponent}, got {exponent}"
+            )
         if not isinstance(source, str) or not source.strip() or len(source) > 128:
             raise ValueError(f"Price {price_id} has an invalid source identifier")
         if not isinstance(source_url, str) or not is_valid_store_url(source_url, store):

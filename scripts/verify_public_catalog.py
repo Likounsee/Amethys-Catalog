@@ -24,6 +24,26 @@ def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def decompress_and_verify(data: bytes, descriptor: dict, label: str) -> bytes:
+    expected_size = descriptor.get("size")
+    expected_hash = descriptor.get("sha256")
+    if not isinstance(expected_size, int) or expected_size < 0:
+        raise AssertionError(f"{label}: missing or invalid uncompressed size")
+    if not isinstance(expected_hash, str) or len(expected_hash) != 64:
+        raise AssertionError(f"{label}: missing or invalid uncompressed SHA-256")
+    decoded = zstandard.ZstdDecompressor().decompress(
+        data, max_output_size=expected_size
+    )
+    assert len(decoded) == expected_size, (
+        f"{label}: uncompressed size mismatch: expected {expected_size}, received {len(decoded)}"
+    )
+    actual_hash = sha256(decoded)
+    assert actual_hash == expected_hash, (
+        f"{label}: uncompressed SHA-256 mismatch: expected {expected_hash}, received {actual_hash}"
+    )
+    return decoded
+
+
 def main() -> None:
     manifest = json.loads((PUBLIC / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["manifest_schema_version"] == 3
@@ -46,7 +66,8 @@ def main() -> None:
     index_bytes = index_path.read_bytes()
     assert len(index_bytes) == index_meta["compressed_size"]
     assert sha256(index_bytes) == index_meta["compressed_sha256"]
-    index = json.loads(zstandard.ZstdDecompressor().decompress(index_bytes))
+    index_raw = decompress_and_verify(index_bytes, index_meta, index_meta["file"])
+    index = json.loads(index_raw)
     assert len(index) == manifest["store_product_count"]
     ids = [int(item[0]) for item in index]
     search_promotions: dict[int, list[dict]] = {}
@@ -85,7 +106,8 @@ def main() -> None:
         compressed = path.read_bytes()
         assert len(compressed) == item["compressed_size"], item["file"]
         assert sha256(compressed) == item["compressed_sha256"], item["file"]
-        records = json.loads(zstandard.ZstdDecompressor().decompress(compressed))
+        shard_raw = decompress_and_verify(compressed, item, item["file"])
+        records = json.loads(shard_raw)
         assert len(records) == item["game_count"], item["file"]
         for record in records:
             game_id = int(record["amethys_id"])

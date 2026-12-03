@@ -15,6 +15,17 @@ class StorePriceFeedTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
         self.feed_path = Path(self.directory.name) / "prices.json"
+        self.policy_path = Path(self.directory.name) / "approved-price-sources.json"
+        self.policy_path.write_text(
+            json.dumps({
+                "schema_version": 1,
+                "sources": [{
+                    "source": "test-approved-price-source",
+                    "approval_reference": "test-fixture-only",
+                }],
+            }),
+            encoding="utf-8",
+        )
         self.connection = sqlite3.connect(":memory:")
         self.connection.executescript(Path(builder.SCHEMA_PATH).read_text(encoding="utf-8"))
         self.connection.execute(
@@ -52,7 +63,10 @@ class StorePriceFeedTests(unittest.TestCase):
         )
 
     def import_prices(self, generated_at="2026-12-03T12:00:00Z"):
-        with patch.object(builder, "PRICES_PATH", self.feed_path):
+        with (
+            patch.object(builder, "PRICES_PATH", self.feed_path),
+            patch.object(builder, "APPROVED_PRICE_SOURCES_PATH", self.policy_path),
+        ):
             return builder.import_store_prices(self.connection, generated_at)
 
     def test_accepts_two_regions_sharing_the_same_currency(self):
@@ -163,6 +177,34 @@ class StorePriceFeedTests(unittest.TestCase):
         item["exchange_rate_converted"] = True
         self.write_feed([item])
         with self.assertRaisesRegex(ValueError, "exactly the documented fields"):
+            self.import_prices()
+
+    def test_rejects_unapproved_price_sources(self):
+        item = self.price()
+        item["source"] = "unreviewed-provider"
+        self.write_feed([item])
+        with self.assertRaisesRegex(ValueError, "not approved for production"):
+            self.import_prices()
+
+    def test_empty_approval_registry_rejects_every_production_price_source(self):
+        self.policy_path.write_text(
+            json.dumps({"schema_version": 1, "sources": []}),
+            encoding="utf-8",
+        )
+        self.write_feed([self.price()])
+        with self.assertRaisesRegex(ValueError, "not approved for production"):
+            self.import_prices()
+
+    def test_rejects_malformed_price_source_approval_registry(self):
+        self.policy_path.write_text(
+            json.dumps({
+                "schema_version": 1,
+                "sources": [{"source": "test-approved-price-source"}],
+            }),
+            encoding="utf-8",
+        )
+        self.write_feed([self.price()])
+        with self.assertRaisesRegex(ValueError, "exactly source and approval_reference"):
             self.import_prices()
 
     def test_rejects_experimental_steam_storefront_observations(self):

@@ -40,7 +40,7 @@ def parse_app(item: Any) -> dict[str, Any]:
     name = item.get("name")
     if not isinstance(appid, int) or isinstance(appid, bool) or not 1 <= appid <= 4_294_967_295:
         raise SteamCatalogError("Steam app list contains an invalid AppID")
-    if not isinstance(name, str) or not name.strip() or len(name.encode("utf-8")) > 512 or "\\x00" in name:
+    if not isinstance(name, str) or not name.strip() or len(name.encode("utf-8")) > 512 or "\x00" in name:
         raise SteamCatalogError(f"Steam AppID {appid} has an invalid name")
     result: dict[str, Any] = {"appid": appid, "name": name.strip()}
     for field in ("last_modified", "price_change_number"):
@@ -222,7 +222,7 @@ def build_snapshot(
 def write_snapshot(path: Path, snapshot: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    temporary.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     temporary.replace(path)
 
 

@@ -27,7 +27,7 @@ def sha256(data: bytes) -> str:
 def main() -> None:
     manifest = json.loads((PUBLIC / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["manifest_schema_version"] == 3
-    assert manifest["catalog_schema_version"] == 5
+    assert manifest["catalog_schema_version"] == 6
     assert manifest["generated_at"].endswith("Z"), "manifest generated_at must use canonical UTC Z format"
     assert manifest["catalog_version"] == manifest["generated_at"]
     version_path = manifest["generated_at"].replace("-", "").replace(":", "")
@@ -36,6 +36,7 @@ def main() -> None:
     assert manifest["metadata"]["genres"]["file"] == f"{version_prefix}/metadata/genres.json"
     assert manifest["shards"]["path_template"] == f"{version_prefix}/shards/{{bucket:06d}}.json.zst"
     assert manifest["game_count"] > 0
+    assert 0 <= manifest["store_product_count"] <= manifest["game_count"]
     assert manifest["shards"]["game_count"] == manifest["game_count"]
     assert manifest.get("promotion_count", 0) >= 0
     assert manifest.get("price_count", 0) >= 0
@@ -46,7 +47,7 @@ def main() -> None:
     assert len(index_bytes) == index_meta["compressed_size"]
     assert sha256(index_bytes) == index_meta["compressed_sha256"]
     index = json.loads(zstandard.ZstdDecompressor().decompress(index_bytes))
-    assert len(index) == manifest["game_count"]
+    assert len(index) == manifest["store_product_count"]
     ids = [int(item[0]) for item in index]
     search_promotions: dict[int, list[dict]] = {}
     assert len(ids) == len(set(ids)), "duplicate Amethys IDs in search index"
@@ -71,6 +72,7 @@ def main() -> None:
     shard_total = 0
     shard_ids = set()
     verified_store_identities = 0
+    storefront_game_ids = set()
     verified_source_identities = 0
     verified_promotions = 0
     verified_prices = 0
@@ -109,11 +111,17 @@ def main() -> None:
                 assert isinstance(store_name, str) and store_name in STORE_URL_HOSTS, (
                     f"game {game_id} has an unsupported store identity"
                 )
+                external_id = store.get("external_id")
+                assert isinstance(external_id, str) and external_id.strip(), (
+                    f"game {game_id} has an empty store product ID"
+                )
                 store_url = store.get("url")
                 assert store_url is None or (
                     isinstance(store_url, str)
                     and is_valid_store_url(store_url, store_name)
                 ), f"game {game_id} has an invalid store URL for {store_name}"
+                if store_url and is_valid_store_url(store_url, store_name):
+                    storefront_game_ids.add(game_id)
             verified_store_identities += len(stores)
             promotions = record.get("promotions", [])
             assert isinstance(promotions, list), f"game {game_id} has invalid promotions"
@@ -201,7 +209,8 @@ def main() -> None:
         shard_total += len(records)
 
     assert shard_total == manifest["game_count"]
-    assert shard_ids == set(ids), "search index and detail shards disagree"
+    assert set(ids).issubset(shard_ids), "search index references a missing detail shard entry"
+    assert set(ids).issubset(storefront_game_ids), "search index contains a game without a verified commercial store identity"
     assert verified_store_identities == manifest["store_identity_count"], (
         "manifest store identity count does not match detail shards"
     )
@@ -220,7 +229,7 @@ def main() -> None:
     genres_bytes = genres_path.read_bytes()
     assert sha256(genres_bytes) == genres_meta["sha256"]
     print(
-        f"Validated {len(ids)} games, {len(manifest['shards']['files'])} shards "
+        f"Validated {len(ids)} purchasable games from {manifest['game_count']} master entries, {len(manifest['shards']['files'])} shards "
         f"and {manifest['store_identity_count']} store identities "
         f"plus {manifest['source_identity_count']} source identities and "
         f"{verified_promotions} verified promotions and {verified_prices} regional prices."

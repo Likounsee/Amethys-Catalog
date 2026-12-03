@@ -24,6 +24,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install catalogue test dependency
+        run: python -m pip install --disable-pip-version-check zstandard==0.25.0
       - name: Compile collector
         run: python -m py_compile scripts/collect_steam_prices_experimental.py
       - name: Run catalogue and collector tests

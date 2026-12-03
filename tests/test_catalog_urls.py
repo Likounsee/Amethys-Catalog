@@ -124,21 +124,19 @@ class StoreUrlValidationTests(unittest.TestCase):
 
 class StorefrontEligibilityTests(unittest.TestCase):
     def test_requires_supported_store_nonempty_product_id_and_official_url(self) -> None:
-        self.assertTrue(
-            is_valid_store_identity(
-                "steam", "570", "https://store.steampowered.com/app/570/"
-            )
-        )
-        self.assertTrue(
-            is_valid_store_identity(
-                "gog", "123", "https://www.gog.com/game/example"
-            )
-        )
-        self.assertTrue(
-            is_valid_store_identity(
-                "epic", "abc", "https://store.epicgames.com/p/example"
-            )
-        )
+        valid = {
+            "steam": "https://store.steampowered.com/app/570/",
+            "gog": "https://www.gog.com/game/example",
+            "epic": "https://store.epicgames.com/p/example",
+            "ea": "https://www.ea.com/games/example",
+            "ubisoft": "https://store.ubisoft.com/game/example",
+            "battle-net": "https://us.shop.battle.net/en-us/product/example",
+            "amazon-games": "https://gaming.amazon.com/",
+            "humble": "https://www.humblebundle.com/store/example",
+        }
+        for store, url in valid.items():
+            with self.subTest(store=store):
+                self.assertTrue(is_valid_store_identity(store, "product-123", url))
 
     def test_rejects_missing_or_invalid_commercial_identity(self) -> None:
         invalid = (
@@ -169,6 +167,33 @@ class StoreRecordTests(unittest.TestCase):
             result,
             ("steam", "570", "Dota 2", "https://store.steampowered.com/app/570/"),
         )
+
+    def test_maps_all_supported_igdb_provider_names(self) -> None:
+        providers = {
+            "Steam": ("steam", "https://store.steampowered.com/app/570/"),
+            "GOG": ("gog", "https://www.gog.com/game/example"),
+            "Epic Games Store": ("epic", "https://store.epicgames.com/p/example"),
+            "EA app": ("ea", "https://www.ea.com/games/example"),
+            "Origin": ("ea", "https://www.ea.com/games/example"),
+            "Ubisoft Connect": ("ubisoft", "https://store.ubisoft.com/game/example"),
+            "Battle.net": ("battle-net", "https://us.shop.battle.net/en-us/product/example"),
+            "Amazon Games": ("amazon-games", "https://gaming.amazon.com/"),
+            "Humble Store": ("humble", "https://www.humblebundle.com/store/example"),
+        }
+        for provider, (store, url) in providers.items():
+            with self.subTest(provider=provider):
+                self.assertEqual(
+                    store_record(
+                        {"name": "Example Game"},
+                        {
+                            "external_game_source": {"name": provider},
+                            "uid": "product-123",
+                            "name": "Example Game",
+                            "url": url,
+                        },
+                    ),
+                    (store, "product-123", "Example Game", url),
+                )
 
     def test_builds_steam_url_when_provider_url_is_missing(self) -> None:
         result = store_record(

@@ -8,6 +8,8 @@ on:
       - "scripts/catalog_schema.sql"
       - "scripts/verify_public_catalog.py"
       - "scripts/verify_published_catalog.py"
+      - "scripts/price_source_policy.py"
+      - "catalogs/approved-price-sources.json"
       - "catalogs/store-promotions-v1.json"
       - "catalogs/store-prices-v1.json"
       - "tests/**"

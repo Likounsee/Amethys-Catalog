@@ -165,6 +165,26 @@ class StorePriceFeedTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly the documented fields"):
             self.import_prices()
 
+    def test_price_freshness_summary_counts_only_the_last_48_hours(self):
+        fresh_count, latest = builder.summarize_price_freshness(
+            {
+                1001: [
+                    {"checked_at": "2026-12-03T11:00:00Z"},
+                    {"checked_at": "2026-12-01T11:59:59Z"},
+                ],
+                1002: [{"checked_at": "2026-12-03T10:30:00Z"}],
+            },
+            "2026-12-03T12:00:00Z",
+        )
+        self.assertEqual(fresh_count, 2)
+        self.assertEqual(latest, "2026-12-03T11:00:00Z")
+
+    def test_empty_price_freshness_summary_is_empty(self):
+        self.assertEqual(
+            builder.summarize_price_freshness({}, "2026-12-03T12:00:00Z"),
+            (0, None),
+        )
+
     def test_empty_feed_is_valid(self):
         self.write_feed([])
         self.assertEqual(self.import_prices(), 0)

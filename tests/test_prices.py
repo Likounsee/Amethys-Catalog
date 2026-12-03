@@ -41,7 +41,7 @@ class StorePriceFeedTests(unittest.TestCase):
             "regular_price_minor": 1999,
             "minor_unit_exponent": 2,
             "checked_at": "2026-12-03T10:00:00Z",
-            "source": "steam-storefront-appdetails-experimental",
+            "source": "test-approved-price-source",
             "source_url": "https://store.steampowered.com/app/570/",
         }
 
@@ -163,6 +163,13 @@ class StorePriceFeedTests(unittest.TestCase):
         item["exchange_rate_converted"] = True
         self.write_feed([item])
         with self.assertRaisesRegex(ValueError, "exactly the documented fields"):
+            self.import_prices()
+
+    def test_rejects_experimental_steam_storefront_observations(self):
+        item = self.price()
+        item["source"] = "steam-storefront-appdetails-experimental"
+        self.write_feed([item])
+        with self.assertRaisesRegex(ValueError, "experimental Steam endpoint"):
             self.import_prices()
 
     def test_price_freshness_summary_counts_only_the_last_48_hours(self):

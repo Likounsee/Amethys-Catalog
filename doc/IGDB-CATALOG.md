@@ -26,6 +26,16 @@ La documentation Steamworks actuelle recommande `IStoreService/GetAppList` plut�
 
 Le collecteur `scripts/collect_steam_store_catalog.py` et le workflow manuel `Official Steam store identity audit` téléchargent la liste officielle, puis comparent les AppIDs avec les identités `store:steam:{appid}` du registre. Le résultat est un artefact d'audit temporaire, jamais une publication automatique. Il requiert le secret `STEAM_WEB_API_KEY` dans les Actions du dépôt. Un titre identique ne suffit pas à fusionner automatiquement deux fiches : seules les correspondances d'identité vérifiables sont intégrées. Les AppIDs inconnus ou les rapprochements ambigus restent à examiner, sans création automatique d'identités à partir d'une simple similarité de nom.
 
+### Prix régionaux : séparation identité / montant
+
+`IStoreService/GetAppList` fournit les identités AppID, les dates de modification et `price_change_number`. Ce dernier est un signal indiquant qu'un prix a pu changer ; ce n'est ni un montant, ni une devise, ni un historique de prix. La documentation publique consultée ne décrit pas de méthode Steamworks permettant de lire les montants régionaux de tous les jeux. Il ne faut donc pas présenter cette liste comme une API de prix.
+
+Le collecteur `scripts/collect_steam_prices_experimental.py` interroge actuellement un endpoint public Steam Storefront non documenté (`/api/appdetails`). Il est conservé comme outil expérimental isolé : exécution manuelle uniquement, maximum 50 AppIDs et 8 pays par lancement, temporisation et nouvelles tentatives bornées, observations marquées comme expérimentales, aucun branchement au workflow de publication. Les valeurs entières Steam sont conservées telles quelles ; aucune conversion en unités mineures ISO n'est déduite d'une devise ou d'un affichage formaté.
+
+Le cache expérimental n'accepte que les observations récentes (6 heures), horodatées avec fuseau, non futures, issues de la source attendue, avec URL Steam officielle et valeurs structurées valides. Les entrées invalides ou expirées sont ignorées ; les autres entrées fraîches sont conservées entre échantillonnages. Les observations ne doivent jamais être promues dans les fichiers de production sans source documentée ou accord explicite du fournisseur, règles de rafraîchissement, validation des devises et conditions d'utilisation examinées.
+
+Pour une intégration de production, privilégier un accord/API partenaire documenté avec Steam ou des flux officiels des boutiques concernées. En attendant, l'absence de prix doit rester explicite dans Amethys : pas de prix estimé, pas de conversion monétaire fabriquée et pas de promotion supposée.
+
 ## Consommation côté launcher
 
 1. Télécharger `manifest.json` et comparer `catalog_version`.

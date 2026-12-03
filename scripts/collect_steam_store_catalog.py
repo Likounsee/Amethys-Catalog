@@ -77,6 +77,8 @@ def parse_page(payload: Any, page_size: int) -> tuple[list[dict[str, Any]], bool
         raise SteamCatalogError("Steam GetAppList returned an invalid last_appid")
     if more and not apps:
         raise SteamCatalogError("Steam GetAppList claims more results but returned an empty page")
+    if more and last_appid is not None and last_appid != appids[-1]:
+        raise SteamCatalogError("Steam GetAppList pagination cursor does not match the final AppID in its page")
     return apps, more, last_appid
 
 

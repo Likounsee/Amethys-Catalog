@@ -69,3 +69,24 @@ CREATE TABLE store_promotions (
 );
 CREATE INDEX idx_store_promotions_game ON store_promotions(amethys_id);
 CREATE INDEX idx_store_promotions_validity ON store_promotions(valid_from, valid_until);
+
+
+-- Latest verified regional store price snapshots. Unlike promotions, a price
+-- snapshot does not claim a discount validity window or future availability.
+CREATE TABLE store_prices (
+    price_id             TEXT PRIMARY KEY NOT NULL,
+    amethys_id           INTEGER NOT NULL REFERENCES games(amethys_id) ON DELETE CASCADE,
+    store                TEXT NOT NULL,
+    external_id          TEXT NOT NULL,
+    region_country       TEXT NOT NULL CHECK (region_country GLOB '[A-Z][A-Z]'),
+    currency             TEXT NOT NULL CHECK (currency GLOB '[A-Z][A-Z][A-Z]'),
+    current_price_minor  INTEGER NOT NULL CHECK (current_price_minor >= 0),
+    regular_price_minor  INTEGER CHECK (regular_price_minor IS NULL OR regular_price_minor >= current_price_minor),
+    minor_unit_exponent  INTEGER NOT NULL CHECK (minor_unit_exponent BETWEEN 0 AND 4),
+    checked_at           TEXT NOT NULL,
+    source               TEXT NOT NULL CHECK (length(source) BETWEEN 1 AND 128),
+    source_url           TEXT NOT NULL,
+    UNIQUE (store, external_id, region_country, currency)
+);
+CREATE INDEX idx_store_prices_game ON store_prices(amethys_id);
+CREATE INDEX idx_store_prices_freshness ON store_prices(checked_at);

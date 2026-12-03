@@ -51,3 +51,20 @@ Free products and unavailable/no-price responses have distinct statuses.
 4. Only then map verified values into \`store-prices-v1.json\` and publish through
    the immutable catalogue generation pipeline.
 5. Keep other store adapters independent until their source contracts are known.
+
+
+## Production price-feed boundary
+
+The public catalogue has a separate \`catalogs/store-prices-v1.json\` feed for
+verified price snapshots. Its records include \`region_country\`, \`currency\`,
+integer amount fields, \`minor_unit_exponent\`, \`checked_at\`, source identifier
+and official product URL. A snapshot is not a promotion and does not invent a
+validity end date. Multiple countries sharing a currency are retained as
+separate records.
+
+Do not copy the experimental collector's raw integer fields directly into the
+production feed until their unit semantics have been verified for the relevant
+source. The production importer verifies the exact Amethys/store identity,
+official URL host, region/currency shape, integer bounds, timestamp and
+duplicate regional keys. The catalogue publisher validates and exports these
+snapshots only in detail shards; the compact search index stays unchanged.

@@ -25,6 +25,7 @@ SCHEMA_PATH = ROOT / "scripts" / "catalog_schema.sql"
 MASTER_JSON = ROOT / "catalogs" / "master-games-v1.json"
 REGISTRY_PATH = ROOT / "catalogs" / "amethys-id-registry.json"
 PROMOTIONS_PATH = ROOT / "catalogs" / "store-promotions-v1.json"
+PRICES_PATH = ROOT / "catalogs" / "store-prices-v1.json"
 DB_PATH = ROOT / "catalog.db"
 COMPRESSED_PATH = ROOT / "catalog.db.zst"
 TOKEN_URL = "https://id.twitch.tv/oauth2/token"
@@ -351,6 +352,100 @@ def import_store_promotions(connection: sqlite3.Connection, generated_at: str) -
     return imported
 
 
+
+def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> int:
+    """Import verified regional price snapshots without inventing validity windows."""
+    if not PRICES_PATH.is_file():
+        raise RuntimeError(f"Store price feed is missing: {PRICES_PATH}")
+    document = json.loads(PRICES_PATH.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or document.get("schema_version") != 1:
+        raise ValueError("Store price feed schema_version must be 1")
+    prices = document.get("prices")
+    if not isinstance(prices, list) or len(prices) > 500_000:
+        raise ValueError("Store price feed prices must be an array with at most 500000 entries")
+
+    generated = dt.datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
+    allowed = {
+        "price_id", "amethys_id", "store", "external_id", "region_country",
+        "currency", "current_price_minor", "regular_price_minor",
+        "minor_unit_exponent", "checked_at", "source", "source_url",
+    }
+    seen_ids: set[str] = set()
+    seen_regions: set[tuple[str, str, str, str]] = set()
+    imported = 0
+    for price in prices:
+        if not isinstance(price, dict) or set(price) != allowed:
+            raise ValueError("Every store price must contain exactly the documented fields")
+        price_id = price["price_id"]
+        amethys_id = price["amethys_id"]
+        store = price["store"]
+        external_id = price["external_id"]
+        region = price["region_country"]
+        currency = price["currency"]
+        current_price = price["current_price_minor"]
+        regular_price = price["regular_price_minor"]
+        exponent = price["minor_unit_exponent"]
+        source = price["source"]
+        source_url = price["source_url"]
+
+        if not isinstance(price_id, str) or not price_id.strip() or len(price_id) > 160:
+            raise ValueError("Price ID must be a non-empty string of at most 160 characters")
+        if price_id in seen_ids:
+            raise ValueError(f"Duplicate store price ID: {price_id}")
+        if not isinstance(amethys_id, int) or isinstance(amethys_id, bool) or amethys_id <= 0:
+            raise ValueError(f"Price {price_id} has an invalid Amethys ID")
+        if not isinstance(store, str) or store not in STORE_URL_HOSTS:
+            raise ValueError(f"Price {price_id} uses an unsupported store")
+        if not isinstance(external_id, str) or not external_id.strip() or len(external_id) > 512:
+            raise ValueError(f"Price {price_id} has an invalid store product ID")
+        if not isinstance(region, str) or len(region) != 2 or not region.isascii() or not region.isalpha() or region != region.upper():
+            raise ValueError(f"Price {price_id} must use an uppercase ISO 3166-1 alpha-2 region")
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha() or currency != currency.upper():
+            raise ValueError(f"Price {price_id} must use an uppercase ISO currency code")
+        if not isinstance(current_price, int) or isinstance(current_price, bool) or not 0 <= current_price <= 9_223_372_036_854_775_807:
+            raise ValueError(f"Price {price_id} has an invalid current price")
+        if regular_price is not None and (
+            not isinstance(regular_price, int) or isinstance(regular_price, bool)
+            or regular_price < current_price or regular_price > 9_223_372_036_854_775_807
+        ):
+            raise ValueError(f"Price {price_id} has an invalid regular price")
+        if not isinstance(exponent, int) or isinstance(exponent, bool) or not 0 <= exponent <= 4:
+            raise ValueError(f"Price {price_id} has an invalid minor-unit exponent")
+        if not isinstance(source, str) or not source.strip() or len(source) > 128:
+            raise ValueError(f"Price {price_id} has an invalid source identifier")
+        if not isinstance(source_url, str) or not is_valid_store_url(source_url, store):
+            raise ValueError(f"Price {price_id} must cite a valid official {store} HTTPS page")
+
+        checked_at = parse_utc_timestamp(price["checked_at"], "checked_at")
+        if dt.datetime.fromisoformat(checked_at.replace("Z", "+00:00")) > generated:
+            raise ValueError(f"Price {price_id} was checked after this catalogue build")
+        region_key = (store, external_id, region, currency)
+        if region_key in seen_regions:
+            raise ValueError(f"Duplicate regional price for {store}/{external_id}/{region}/{currency}")
+        game_store = connection.execute(
+            "SELECT store_url FROM game_stores WHERE amethys_id = ? AND store = ? AND external_id = ?",
+            (amethys_id, store, external_id),
+        ).fetchone()
+        if game_store is None:
+            raise ValueError(f"Price {price_id} does not match a known Amethys game/store identity")
+        if game_store[0] != source_url:
+            raise ValueError(f"Price {price_id} source URL must exactly match the catalogue's official store URL")
+
+        connection.execute(
+            """INSERT INTO store_prices
+               (price_id, amethys_id, store, external_id, region_country, currency,
+                current_price_minor, regular_price_minor, minor_unit_exponent,
+                checked_at, source, source_url)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (price_id, amethys_id, store, external_id, region, currency, current_price,
+             regular_price, exponent, checked_at, source, source_url),
+        )
+        seen_ids.add(price_id)
+        seen_regions.add(region_key)
+        imported += 1
+    return imported
+
+
 def company_credits(game: dict) -> tuple[str | None, str | None]:
     """Return bounded, deterministic developer and publisher display names."""
     developers: set[str] = set()
@@ -405,6 +500,7 @@ def main() -> None:
     inserted_stores = 0
     skipped_duplicate_store_ids = 0
     inserted_promotions = 0
+    inserted_prices = 0
     last_igdb_id = 0
     fields = (
         "id,name,category,version_parent,slug,summary,first_release_date,cover.image_id,genres.name,"
@@ -575,10 +671,11 @@ def main() -> None:
             )
 
         inserted_promotions = import_store_promotions(connection, generated_at)
+        inserted_prices = import_store_prices(connection, generated_at)
         connection.executemany(
             "INSERT INTO catalog_meta(key, value) VALUES (?, ?)",
             [
-                ("schema_version", "4"),
+                ("schema_version", "5"),
                 ("source", "IGDB"),
                 ("platform_filter", "Windows PC (IGDB platform 6)"),
                 ("category_filter", "0"),
@@ -586,6 +683,7 @@ def main() -> None:
                 ("game_count", str(inserted_games)),
                 ("store_identity_count", str(inserted_stores)),
                 ("promotion_count", str(inserted_promotions)),
+                ("price_count", str(inserted_prices)),
             ],
         )
         connection.execute("ANALYZE")
@@ -664,6 +762,26 @@ def main() -> None:
             "checked_at": promotion["checked_at"],
             "source_url": promotion["source_url"],
         })
+    prices_by_game: dict[int, list[dict]] = {}
+    for price in connection.execute(
+        """SELECT price_id, amethys_id, store, external_id, region_country, currency,
+                  current_price_minor, regular_price_minor, minor_unit_exponent,
+                  checked_at, source, source_url
+           FROM store_prices ORDER BY store, region_country, currency"""
+    ):
+        prices_by_game.setdefault(int(price["amethys_id"]), []).append({
+            "price_id": price["price_id"],
+            "store": price["store"],
+            "external_id": price["external_id"],
+            "region_country": price["region_country"],
+            "currency": price["currency"],
+            "current_price_minor": int(price["current_price_minor"]),
+            "regular_price_minor": int(price["regular_price_minor"]) if price["regular_price_minor"] is not None else None,
+            "minor_unit_exponent": int(price["minor_unit_exponent"]),
+            "checked_at": price["checked_at"],
+            "source": price["source"],
+            "source_url": price["source_url"],
+        })
     search_index = [
         [
             int(row["amethys_id"]),
@@ -735,6 +853,7 @@ def main() -> None:
                 ],
                 "stores": [],
                 "promotions": promotions_by_game.get(int(row["amethys_id"]), []),
+                "prices": prices_by_game.get(int(row["amethys_id"]), []),
             }
             genres_seen.update(current_record["genres"])
         if row["store"] is not None:
@@ -774,6 +893,7 @@ def main() -> None:
         "store_identity_count": inserted_stores,
         "source_identity_count": source_identity_count,
         "promotion_count": inserted_promotions,
+        "price_count": inserted_prices,
         "search_index": {
             **index_info,
             "format": "json-array-zstd",
@@ -793,7 +913,8 @@ def main() -> None:
     print(
         f"Built {inserted_games} Windows PC games with {inserted_stores} supported store identities; "
         f"and skipped {skipped_duplicate_store_ids} duplicate store identities; "
-        f"published {inserted_promotions} verified promotions and {len(shard_manifest)} detail shards. "
+        f"published {inserted_promotions} verified promotions and {inserted_prices} regional prices "
+        f"across {len(shard_manifest)} detail shards. "
         f"Search index={index_info['compressed_size']:,} bytes."
     )
 

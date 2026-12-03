@@ -38,6 +38,7 @@ def main() -> None:
     assert manifest["game_count"] > 0
     assert manifest["shards"]["game_count"] == manifest["game_count"]
     assert manifest.get("promotion_count", 0) >= 0
+    assert manifest.get("price_count", 0) >= 0
 
     index_meta = manifest["search_index"]
     index_path = PUBLIC / index_meta["file"]
@@ -72,6 +73,7 @@ def main() -> None:
     verified_store_identities = 0
     verified_source_identities = 0
     verified_promotions = 0
+    verified_prices = 0
     shard_promotions: dict[int, list[dict]] = {}
     for item in manifest["shards"]["files"]:
         assert item["file"] == f"{version_prefix}/shards/{item['bucket']:06d}.json.zst"
@@ -139,6 +141,37 @@ def main() -> None:
                 assert promotion["valid_until"] > promotion["valid_from"], f"game {game_id} has an invalid promotion window"
                 verified_promotions += 1
             shard_promotions[game_id] = promotions
+            prices = record.get("prices", [])
+            assert isinstance(prices, list), f"game {game_id} has invalid prices"
+            seen_prices = set()
+            for price in prices:
+                assert isinstance(price, dict), f"game {game_id} has an invalid price"
+                store_name = price.get("store")
+                external_id = price.get("external_id")
+                region = price.get("region_country")
+                currency = price.get("currency")
+                assert store_name in STORE_URL_HOSTS, f"game {game_id} has an unsupported price store"
+                assert isinstance(external_id, str) and external_id, f"game {game_id} has an invalid price product ID"
+                assert known_store_products.get((store_name, external_id)) == price.get("source_url"), f"game {game_id} price is not tied to its official store identity"
+                assert isinstance(region, str) and len(region) == 2 and region.isascii() and region.isalpha() and region == region.upper(), f"game {game_id} has an invalid price region"
+                assert isinstance(currency, str) and len(currency) == 3 and currency.isascii() and currency.isalpha() and currency == currency.upper(), f"game {game_id} has an invalid price currency"
+                current_price = price.get("current_price_minor")
+                regular_price = price.get("regular_price_minor")
+                exponent = price.get("minor_unit_exponent")
+                assert isinstance(current_price, int) and not isinstance(current_price, bool) and current_price >= 0, f"game {game_id} has an invalid current price"
+                assert regular_price is None or (isinstance(regular_price, int) and not isinstance(regular_price, bool) and regular_price >= current_price), f"game {game_id} has an invalid regular price"
+                assert isinstance(exponent, int) and not isinstance(exponent, bool) and 0 <= exponent <= 4, f"game {game_id} has an invalid minor-unit exponent"
+                assert isinstance(price.get("price_id"), str) and price["price_id"], f"game {game_id} has an invalid price ID"
+                assert isinstance(price.get("source"), str) and price["source"], f"game {game_id} has an invalid price source"
+                assert is_valid_store_url(price.get("source_url", ""), store_name), f"game {game_id} has an invalid price source URL"
+                checked_at = price.get("checked_at")
+                assert isinstance(checked_at, str) and checked_at.endswith("Z"), f"game {game_id} price has invalid checked_at"
+                parsed_checked_at = dt.datetime.fromisoformat(checked_at.replace("Z", "+00:00"))
+                assert parsed_checked_at.utcoffset() == dt.timedelta(0), f"game {game_id} price checked_at must be UTC"
+                identity = (store_name, external_id, region, currency)
+                assert identity not in seen_prices, f"game {game_id} repeats regional price {identity}"
+                seen_prices.add(identity)
+                verified_prices += 1
             source_ids = record.get("source_ids", [])
             assert isinstance(source_ids, list), (
                 f"game {game_id} has an invalid source identity list"
@@ -178,6 +211,9 @@ def main() -> None:
     assert verified_promotions == manifest.get("promotion_count", 0), (
         "manifest promotion count does not match detail shards"
     )
+    assert verified_prices == manifest.get("price_count", 0), (
+        "manifest price count does not match detail shards"
+    )
     assert search_promotions == shard_promotions, "search index and detail shards disagree on promotions"
     genres_meta = manifest["metadata"]["genres"]
     genres_path = PUBLIC / genres_meta["file"]
@@ -187,7 +223,7 @@ def main() -> None:
         f"Validated {len(ids)} games, {len(manifest['shards']['files'])} shards "
         f"and {manifest['store_identity_count']} store identities "
         f"plus {manifest['source_identity_count']} source identities and "
-        f"{verified_promotions} verified promotions."
+        f"{verified_promotions} verified promotions and {verified_prices} regional prices."
     )
 
 

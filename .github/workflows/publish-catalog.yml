@@ -9,6 +9,7 @@ on:
       - "scripts/verify_public_catalog.py"
       - "scripts/verify_published_catalog.py"
       - "catalogs/store-promotions-v1.json"
+      - "catalogs/store-prices-v1.json"
       - "tests/**"
       - ".github/workflows/publish-catalog.yml"
   schedule:
@@ -64,7 +65,7 @@ jobs:
           db.executescript(Path("scripts/catalog_schema.sql").read_text(encoding="utf-8"))
           assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
           assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")} >= {
-              "games", "game_source_ids", "game_stores", "store_promotions", "catalog_meta"
+              "games", "game_source_ids", "game_stores", "store_promotions", "store_prices", "catalog_meta"
           }
           game_columns = {row[1]: row[5] for row in db.execute("PRAGMA table_info(games)")}
           assert game_columns["amethys_id"] == 1, "Amethys ID must be the games primary key"
@@ -94,7 +95,19 @@ jobs:
                "2026-01-01T00:00:00Z", "https://store.steampowered.com/app/1/"),
           )
           assert db.execute("SELECT COUNT(*) FROM store_promotions").fetchone()[0] == 1
-          print("SQLite schema, stable identity and promotion checks OK")
+          db.execute(
+              """INSERT INTO store_prices
+                 (price_id, amethys_id, store, external_id, region_country, currency,
+                  current_price_minor, regular_price_minor, minor_unit_exponent,
+                  checked_at, source, source_url)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+              ("price-test-de", 1001, "steam", "test-product-1", "DE", "EUR",
+               1299, 1999, 2, "2026-01-01T00:00:00Z",
+               "steam-storefront-appdetails-experimental",
+               "https://store.steampowered.com/app/1/"),
+          )
+          assert db.execute("SELECT COUNT(*) FROM store_prices").fetchone()[0] == 1
+          print("SQLite schema, stable identity, promotion and regional price checks OK")
           PY
 
       - name: Test catalogue URL validation

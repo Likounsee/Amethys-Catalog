@@ -81,3 +81,21 @@ Its output preserves Steam's raw integer fields and formatted display values.
 Raw integers are not treated as ISO minor units until their semantics have been
 verified for every currency. See
 [the technical note](doc/technical/STEAM-REGIONAL-PRICE-COLLECTOR.md).
+
+
+## Regional store price snapshots
+
+Verified regular and currently displayed store prices are stored separately from
+promotion campaigns in \`catalogs/store-prices-v1.json\`. A snapshot is keyed by
+store product, country/region and currency, so two countries sharing a currency
+remain distinct. Each record includes the source, official product URL and UTC
+verification timestamp. Amounts are integer units with an explicit
+\`minor_unit_exponent\`; consumers must not assume every currency uses two
+decimal places.
+
+A snapshot is not a guaranteed future price and has no fabricated expiry date.
+The launcher should apply a freshness policy and display the source/region when
+the preferred currency is unavailable. No exchange-rate conversion is stored.
+The feed remains empty until observations have been checked and normalized
+against the source's documented amount semantics. The experimental Steam
+collector does not publish directly into this feed.

@@ -7,7 +7,7 @@ This repository is deliberately separate from the launcher source code. Its GitH
 ## Published format
 
 - `manifest.json`: version, counts, checksums and shard layout.
-- The compact search index carries verified regional price snapshots and the exact store identities needed to validate them for games with available prices; legacy rows without prices remain supported.
+- The optional immutable regional-price sidecar carries verified snapshots and the exact store identities needed to validate them. The main six-field search index remains unchanged for compatibility with existing launcher releases.
 - `versions/{generation}/index/games-index.json.zst`: immutable compact offline search index.
 - `versions/{generation}/shards/{bucket}.json.zst`: immutable detail shards grouped by Amethys ID range.
 - `versions/{generation}/metadata/genres.json`: immutable shared genre list.
@@ -17,7 +17,7 @@ Every generation is retained in the `catalogue-archive` branch and included in t
 
 The launcher should fetch the manifest, download the search index once, and fetch a detail shard only when a game fiche is opened. Shards and the index are cacheable and independently verifiable with SHA-256. Compressed descriptors publish both the compressed size/hash and the decoded size/hash; the local pre-publication verifier and live post-deployment verifier check both representations for the index and every shard. The full transient SQLite build database is not published or downloaded by users.
 
-The manifest reports `price_count`, `fresh_price_count`, the 48-hour freshness window and the latest verified price timestamp. A generation with regional prices uses catalogue schema 7 and adds the optional `prices` and matching `stores` arrays to compact search rows. While the production price feed is empty, the publisher retains schema 6 and legacy six-field rows so existing launcher releases remain compatible.
+The manifest reports `price_count`, `fresh_price_count`, the 48-hour freshness window and the latest verified price timestamp. A generation with fresh regional prices adds `regional_prices_index` to the schema-6 manifest. Its versioned `regional-prices-index.json.zst` file contains `[amethys_id, prices, stores]` rows and is independently checksummed. When no fresh prices exist, the sidecar is omitted. Older launchers ignore the additive manifest field and continue reading the unchanged main search index.
 
 The global Store catalogue is separate from each PC's local installed-game library. Presence in this catalogue does not imply ownership or installation.
 

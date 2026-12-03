@@ -14,7 +14,7 @@ This repository is deliberately separate from the launcher source code. Its GitH
 
 Every generation is retained in the `catalogue-archive` branch and included in the Pages deployment. A manifest can therefore continue referencing its original bytes after a later catalogue refresh; paths are never reused for different content.
 
-The launcher should fetch the manifest, download the search index once, and fetch a detail shard only when a game fiche is opened. Shards and the index are cacheable and independently verifiable with SHA-256. The full transient SQLite build database is not published or downloaded by users.
+The launcher should fetch the manifest, download the search index once, and fetch a detail shard only when a game fiche is opened. Shards and the index are cacheable and independently verifiable with SHA-256. Compressed descriptors publish both the compressed size/hash and the decoded size/hash; the local pre-publication verifier and live post-deployment verifier check both representations for the index and every shard. The full transient SQLite build database is not published or downloaded by users.
 
 The global Store catalogue is separate from each PC's local installed-game library. Presence in this catalogue does not imply ownership or installation.
 

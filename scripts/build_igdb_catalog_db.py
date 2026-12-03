@@ -49,6 +49,7 @@ STORE_NAMES = {
     "battle.net": "battle-net",
     "blizzard shop": "battle-net",
     "amazon games": "amazon-games",
+    "amazon adg": "amazon-games",
     "humble store": "humble",
 }
 
@@ -549,13 +550,14 @@ def main() -> None:
     inserted_stores = 0
     skipped_duplicate_store_ids = 0
     external_source_counts: dict[str, int] = {}
+    external_source_platform_counts: dict[str, dict[str, int]] = {}
     inserted_promotions = 0
     inserted_prices = 0
     last_igdb_id = 0
     fields = (
         "id,name,category,version_parent,slug,summary,first_release_date,cover.image_id,genres.name,"
         "involved_companies.company.name,involved_companies.developer,involved_companies.publisher,"
-        "external_games.uid,external_games.name,external_games.url,"
+        "external_games.uid,external_games.name,external_games.url,external_games.platform,"
         "external_games.external_game_source.name"
     )
 
@@ -598,6 +600,12 @@ def main() -> None:
                         source = external.get("external_game_source") or {}
                         source_name = str(source.get("name") or "").strip().lower() or "<missing>"
                         external_source_counts[source_name] = external_source_counts.get(source_name, 0) + 1
+                        platform_id = external.get("platform")
+                        if isinstance(platform_id, dict):
+                            platform_id = platform_id.get("id")
+                        platform_key = str(platform_id) if platform_id is not None else "<missing>"
+                        platform_counts = external_source_platform_counts.setdefault(source_name, {})
+                        platform_counts[platform_key] = platform_counts.get(platform_key, 0) + 1
                         record = store_record(game, external)
                         if not record:
                             continue
@@ -1006,6 +1014,7 @@ def main() -> None:
         f"without verified store identity={inserted_games - store_product_count}; "
         f"by store={store_coverage}; "
         f"IGDB external sources={dict(sorted(external_source_counts.items()))}; "
+        f"source platforms={{{', '.join(f'{name!r}: {dict(sorted(platforms.items()))!r}' for name, platforms in sorted(external_source_platform_counts.items()))}}}; "
         f"published {inserted_promotions} verified promotions and {inserted_prices} regional prices "
         f"across {len(shard_manifest)} detail shards. "
         f"Search index={index_info['compressed_size']:,} bytes."

@@ -112,6 +112,17 @@ class PromotionFeedTests(unittest.TestCase):
         ).fetchall()
         self.assertEqual(rows, [("EUR", 1250), ("USD", 999)])
 
+    def test_rejects_unknown_withdrawn_and_non_monetary_currencies(self) -> None:
+        for currency in ("ZZZ", "BGN", "XAD", "XAU", "XTS"):
+            with self.subTest(currency=currency):
+                offer = self.offer() | {"currency": currency}
+                self.write_feed([offer])
+                with patch.object(builder, "PROMOTIONS_PATH", self.feed_path):
+                    with self.assertRaisesRegex(ValueError, "invalid currency"):
+                        builder.import_store_promotions(
+                            self.connection, "2026-11-27T12:00:00+00:00"
+                        )
+
     def test_rejects_duplicate_product_currency_pair(self) -> None:
         self.write_feed([self.offer(), self.offer() | {"promotion_id": "duplicate"}])
         with patch.object(builder, "PROMOTIONS_PATH", self.feed_path):

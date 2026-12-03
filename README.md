@@ -17,6 +17,8 @@ Every generation is retained in the `catalogue-archive` branch and included in t
 
 The launcher should fetch the manifest, download the search index once, and fetch a detail shard only when a game fiche is opened. Shards and the index are cacheable and independently verifiable with SHA-256. Compressed descriptors publish both the compressed size/hash and the decoded size/hash; the local pre-publication verifier and live post-deployment verifier check both representations for the index and every shard. The full transient SQLite build database is not published or downloaded by users.
 
+The manifest reports `price_count`, `fresh_price_count`, the 48-hour freshness window and the latest verified price timestamp. A generation with regional prices uses catalogue schema 7 and adds the optional `prices` and matching `stores` arrays to compact search rows. While the production price feed is empty, the publisher retains schema 6 and legacy six-field rows so existing launcher releases remain compatible.
+
 The global Store catalogue is separate from each PC's local installed-game library. Presence in this catalogue does not imply ownership or installation.
 
 ## Publishing

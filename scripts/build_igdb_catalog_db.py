@@ -230,9 +230,13 @@ def is_valid_store_url(value: str, store: str | None = None) -> bool:
         if store is None:
             return True
         allowed_hosts = STORE_URL_HOSTS.get(store)
-        return bool(allowed_hosts) and any(
-            hostname == domain or hostname.endswith("." + domain)
-            for domain in allowed_hosts
+        return (
+            bool(allowed_hosts)
+            and parsed.path != "/"
+            and any(
+                hostname == domain or hostname.endswith("." + domain)
+                for domain in allowed_hosts
+            )
         )
     except ValueError:
         return False

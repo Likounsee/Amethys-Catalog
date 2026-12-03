@@ -167,6 +167,7 @@ def main() -> None:
         generated_at = dt.datetime.fromisoformat(
             manifest["generated_at"].replace("Z", "+00:00")
         )
+        approved_sources = load_approved_price_sources(APPROVED_PRICE_SOURCES_PATH)
         previous_id = 0
         for row in rows:
             if (
@@ -181,7 +182,6 @@ def main() -> None:
             ):
                 raise RuntimeError("regional price sidecar contains an invalid row")
             previous_id = row[0]
-            approved_sources = load_approved_price_sources(APPROVED_PRICE_SOURCES_PATH)
             for price in row[1]:
                 source = price.get("source") if isinstance(price, dict) else None
                 if not isinstance(source, str) or source not in approved_sources:

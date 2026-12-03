@@ -145,6 +145,7 @@ class StorefrontEligibilityTests(unittest.TestCase):
             ("steam", "570", None),
             ("steam", "570", "https://attacker.example/app/570/"),
             ("unknown", "570", "https://example.com/app/570/"),
+            ("amazon-games", "product-123", "https://gaming.amazon.com/"),
             (None, "570", "https://store.steampowered.com/app/570/"),
         )
         for store, external_id, url in invalid:

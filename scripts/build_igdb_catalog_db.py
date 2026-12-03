@@ -810,7 +810,7 @@ def main() -> None:
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
     store_rows = connection.execute(
-        "SELECT amethys_id, store, external_id, store_url FROM game_stores"
+        "SELECT amethys_id, store, external_id, store_name, store_url FROM game_stores"
     ).fetchall()
     storefront_game_ids: set[int] = set()
     store_games: dict[str, set[int]] = {}
@@ -877,17 +877,46 @@ def main() -> None:
             "source": price["source"],
             "source_url": price["source_url"],
         })
-    search_index = [
-        [
-            int(row["amethys_id"]),
+    price_stores_by_game: dict[int, list[dict]] = {}
+    for store in store_rows:
+        amethys_id = int(store["amethys_id"])
+        if amethys_id not in prices_by_game or not is_valid_store_identity(
+            store["store"], store["external_id"], store["store_url"]
+        ):
+            continue
+        if not any(
+            price["store"] == store["store"]
+            and price["external_id"] == store["external_id"]
+            and price["source_url"] == store["store_url"]
+            for price in prices_by_game[amethys_id]
+        ):
+            continue
+        price_stores_by_game.setdefault(amethys_id, []).append({
+            "store": store["store"],
+            "external_id": store["external_id"],
+            "name": store["store_name"],
+            "url": store["store_url"],
+        })
+
+    def search_index_row(row: sqlite3.Row) -> list:
+        amethys_id = int(row["amethys_id"])
+        record = [
+            amethys_id,
             row["name"],
             row["slug"],
             json.loads(row["genres_json"] or "[]"),
             row["cover_url"],
-            promotions_by_game.get(int(row["amethys_id"]), []),
+            promotions_by_game.get(amethys_id, []),
         ]
-        for row in index_rows
-    ]
+        prices = prices_by_game.get(amethys_id, [])
+        if prices:
+            # Regional prices travel with the compact search result so the
+            # Store grid can show the same verified snapshot as the detail page.
+            # Store identities are included solely to validate the price URL/ID.
+            record.extend([prices, price_stores_by_game.get(amethys_id, [])])
+        return record
+
+    search_index = [search_index_row(row) for row in index_rows]
     index_info = write_zstd_json(index_dir / "games-index.json.zst", search_index)
 
     shard_size = 1000
@@ -998,7 +1027,7 @@ def main() -> None:
         "search_index": {
             **index_info,
             "format": "json-array-zstd",
-            "record_fields": ["amethys_id", "name", "slug", "genres", "cover_url", "promotions"],
+            "record_fields": ["amethys_id", "name", "slug", "genres", "cover_url", "promotions", "prices", "stores"],
         },
         "shards": {
             "scheme": "amethys-id-range-v1",

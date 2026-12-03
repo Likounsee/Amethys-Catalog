@@ -27,7 +27,7 @@ def sha256(data: bytes) -> str:
 def main() -> None:
     manifest = json.loads((PUBLIC / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["manifest_schema_version"] == 3
-    assert manifest["catalog_schema_version"] == 4
+    assert manifest["catalog_schema_version"] == 5
     assert manifest["generated_at"].endswith("Z"), "manifest generated_at must use canonical UTC Z format"
     assert manifest["catalog_version"] == manifest["generated_at"]
     version_path = manifest["generated_at"].replace("-", "").replace(":", "")

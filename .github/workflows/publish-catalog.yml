@@ -70,6 +70,7 @@ jobs:
           game_columns = {row[1]: row[5] for row in db.execute("PRAGMA table_info(games)")}
           assert game_columns["amethys_id"] == 1, "Amethys ID must be the games primary key"
           assert game_columns["igdb_id"] == 0, "IGDB ID must never be the games primary key"
+          assert "store_prices" in {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
           db.execute(
               "INSERT INTO games(amethys_id, igdb_id, name, updated_at) VALUES (?, NULL, ?, ?)",
               (1001, "Provider-independent test game", "2026-01-01T00:00:00Z"),

@@ -884,7 +884,7 @@ def main() -> None:
 
     manifest = {
         "manifest_schema_version": 3,
-        "catalog_schema_version": 4,
+        "catalog_schema_version": 5,
         "catalog_version": generated_at,
         "generated_at": generated_at,
         "source": "IGDB",

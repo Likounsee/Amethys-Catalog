@@ -150,6 +150,8 @@ def main() -> None:
         rows = json.loads(decoded_prices)
         if len(rows) != price_index.get("records"):
             raise RuntimeError("regional price sidecar record count does not match its manifest")
+        if price_index.get("record_fields") != ["amethys_id", "prices", "stores"]:
+            raise RuntimeError("regional price sidecar record fields are invalid")
         if sum(len(row[1]) for row in rows if isinstance(row, list) and len(row) == 3) != fresh_price_count:
             raise RuntimeError("regional price sidecar snapshot count does not match the manifest")
         generated_at = dt.datetime.fromisoformat(
@@ -193,7 +195,8 @@ def main() -> None:
 
     print(
         f"Live catalogue verified: {manifest['game_count']} games, "
-        f"{len(shards)} shards, index, genres and regional price sidecar; "
+        f"{len(shards)} shards, index and genres; "
+        f"fresh regional prices={fresh_price_count}, sidecar={bool(price_index)}; "
         "all published sizes and SHA-256 hashes match."
     )
 

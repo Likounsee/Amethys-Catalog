@@ -109,6 +109,22 @@ class StorePriceFeedTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     self.import_prices()
 
+    def test_rejects_currency_minor_unit_exponent_mismatches(self):
+        for currency, exponent, expected in (
+            ("JPY", 2, 0),
+            ("KWD", 2, 3),
+            ("CLF", 2, 4),
+        ):
+            with self.subTest(currency=currency):
+                item = self.price(currency=currency)
+                item["minor_unit_exponent"] = exponent
+                self.write_feed([item])
+                with self.assertRaisesRegex(
+                    ValueError,
+                    f"currency {currency} requires minor-unit exponent {expected}",
+                ):
+                    self.import_prices()
+
     def test_rejects_non_utc_or_future_timestamp(self):
         item = self.price()
         item["checked_at"] = "2026-12-03T11:00:00+01:00"

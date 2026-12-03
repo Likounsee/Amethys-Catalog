@@ -2,6 +2,7 @@
 """Verify the live GitHub Pages manifest and every asset it references."""
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import sys
@@ -128,6 +129,56 @@ def main() -> None:
         size_key="size",
         hash_key="sha256",
     )
+
+    price_count = int(manifest.get("price_count", 0))
+    fresh_price_count = int(manifest.get("fresh_price_count", 0))
+    if price_count < 0 or fresh_price_count < 0 or fresh_price_count > price_count:
+        raise RuntimeError("published manifest has invalid regional price counts")
+    if manifest.get("price_freshness_window_seconds") != 48 * 60 * 60:
+        raise RuntimeError("published manifest has an unsupported price freshness window")
+    price_index = manifest.get("regional_prices_index")
+    if fresh_price_count:
+        if not isinstance(price_index, dict):
+            raise RuntimeError("fresh regional prices exist but the sidecar index is missing")
+        compressed_prices = verify_asset(
+            base_url,
+            price_index,
+            size_key="compressed_size",
+            hash_key="compressed_sha256",
+        )
+        decoded_prices = verify_uncompressed_asset(compressed_prices, price_index)
+        rows = json.loads(decoded_prices)
+        if len(rows) != price_index.get("records"):
+            raise RuntimeError("regional price sidecar record count does not match its manifest")
+        if sum(len(row[1]) for row in rows if isinstance(row, list) and len(row) == 3) != fresh_price_count:
+            raise RuntimeError("regional price sidecar snapshot count does not match the manifest")
+        generated_at = dt.datetime.fromisoformat(
+            manifest["generated_at"].replace("Z", "+00:00")
+        )
+        previous_id = 0
+        for row in rows:
+            if (
+                not isinstance(row, list)
+                or len(row) != 3
+                or not isinstance(row[0], int)
+                or row[0] <= previous_id
+                or not isinstance(row[1], list)
+                or not row[1]
+                or not isinstance(row[2], list)
+                or not row[2]
+            ):
+                raise RuntimeError("regional price sidecar contains an invalid row")
+            previous_id = row[0]
+            for price in row[1]:
+                checked_at = price.get("checked_at") if isinstance(price, dict) else None
+                if not isinstance(checked_at, str):
+                    raise RuntimeError("regional price sidecar contains a price without checked_at")
+                checked = dt.datetime.fromisoformat(checked_at.replace("Z", "+00:00"))
+                if not generated_at - dt.timedelta(hours=48) <= checked <= generated_at:
+                    raise RuntimeError("regional price sidecar contains a stale or future snapshot")
+    elif price_index is not None:
+        raise RuntimeError("regional price sidecar exists without fresh price records")
+
     shards = manifest["shards"]["files"]
     if not isinstance(shards, list) or not shards:
         raise RuntimeError("published manifest contains no detail shards")
@@ -142,7 +193,8 @@ def main() -> None:
 
     print(
         f"Live catalogue verified: {manifest['game_count']} games, "
-        f"{len(shards)} shards, index and genres; all published sizes and SHA-256 hashes match."
+        f"{len(shards)} shards, index, genres and regional price sidecar; "
+        "all published sizes and SHA-256 hashes match."
     )
 
 

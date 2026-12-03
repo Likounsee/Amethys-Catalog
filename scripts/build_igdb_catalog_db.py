@@ -675,7 +675,7 @@ def main() -> None:
         connection.executemany(
             "INSERT INTO catalog_meta(key, value) VALUES (?, ?)",
             [
-                ("schema_version", "5"),
+                ("schema_version", "6"),
                 ("source", "IGDB"),
                 ("platform_filter", "Windows PC (IGDB platform 6)"),
                 ("category_filter", "0"),

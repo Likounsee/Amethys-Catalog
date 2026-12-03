@@ -35,7 +35,7 @@ class SteamStoreCatalogTests(unittest.TestCase):
             {"appid": 0, "name": "Bad"},
             {"appid": 2**32, "name": "Bad"},
             {"appid": 570, "name": ""},
-            {"appid": 570, "name": "Bad\\x00Name"},
+            {"appid": 570, "name": "Bad\x00Name"},
             {"appid": 570, "name": "Dota 2", "last_modified": -1},
         ):
             with self.subTest(item=item), self.assertRaises(SteamCatalogError):
@@ -134,7 +134,7 @@ class SteamStoreCatalogTests(unittest.TestCase):
             path = Path(directory) / "nested" / "snapshot.json"
             write_snapshot(path, {"schema_version": 1, "apps": []})
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"schema_version": 1, "apps": []})
-            self.assertTrue(path.read_bytes().endswith(b"\\n"))
+            self.assertTrue(path.read_bytes().endswith(b"\n"))
             self.assertFalse(path.with_suffix(".json.tmp").exists())
 
 

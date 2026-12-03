@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+from pathlib import Path
 import sys
 import time
 import urllib.error
@@ -12,6 +13,15 @@ import urllib.parse
 import urllib.request
 
 import zstandard
+
+try:
+    from .price_source_policy import load_approved_price_sources
+except ImportError:  # Executed directly by the catalogue workflow.
+    from price_source_policy import load_approved_price_sources
+
+APPROVED_PRICE_SOURCES_PATH = (
+    Path(__file__).resolve().parents[1] / "catalogs" / "approved-price-sources.json"
+)
 
 
 def fetch(url: str) -> bytes:
@@ -171,7 +181,13 @@ def main() -> None:
             ):
                 raise RuntimeError("regional price sidecar contains an invalid row")
             previous_id = row[0]
+            approved_sources = load_approved_price_sources(APPROVED_PRICE_SOURCES_PATH)
             for price in row[1]:
+                source = price.get("source") if isinstance(price, dict) else None
+                if not isinstance(source, str) or source not in approved_sources:
+                    raise RuntimeError(
+                        "regional price sidecar contains a source not approved for production"
+                    )
                 checked_at = price.get("checked_at") if isinstance(price, dict) else None
                 if not isinstance(checked_at, str):
                     raise RuntimeError("regional price sidecar contains a price without checked_at")

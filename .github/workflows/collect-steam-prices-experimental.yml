@@ -1,0 +1,61 @@
+name: Experimental Steam regional price sample
+
+on:
+  workflow_dispatch:
+    inputs:
+      appids:
+        description: Explicit comma-separated Steam App IDs (maximum 50)
+        required: true
+        type: string
+      countries:
+        description: Explicit comma-separated ISO 3166-1 alpha-2 country codes (maximum 8)
+        required: true
+        type: string
+      confirm_experimental:
+        description: Confirm this uses an undocumented Steam Storefront endpoint
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: experimental-steam-price-sample
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: inputs.confirm_experimental == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout catalogue
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate collector and run tests
+        run: |
+          python -m py_compile scripts/collect_steam_prices_experimental.py
+          python -m unittest discover -s tests -v
+      - name: Collect explicitly requested regional observations
+        env:
+          APP_IDS: \${{ inputs.appids }}
+          COUNTRIES: \${{ inputs.countries }}
+        run: |
+          python scripts/collect_steam_prices_experimental.py \
+            --appids "$APP_IDS" \
+            --countries "$COUNTRIES" \
+            --output artifacts/steam-price-observations.json \
+            --cache .cache/steam-price-observations.json
+      - name: Upload experimental observations (never published to Pages)
+        uses: actions/upload-artifact@v4
+        with:
+          name: steam-price-observations-\${{ github.run_id }}
+          path: artifacts/steam-price-observations.json
+          if-no-files-found: error
+          retention-days: 14

@@ -208,6 +208,17 @@ def is_valid_store_url(value: str, store: str | None = None) -> bool:
         return False
 
 
+def is_valid_store_identity(store: object, external_id: object, url: object) -> bool:
+    return (
+        isinstance(store, str)
+        and store in STORE_URL_HOSTS
+        and isinstance(external_id, str)
+        and bool(external_id.strip())
+        and isinstance(url, str)
+        and is_valid_store_url(url, store)
+    )
+
+
 def is_valid_cover_url(value: str) -> bool:
     if (
         len(value) > 2048
@@ -741,16 +752,20 @@ def main() -> None:
 
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
-    storefront_game_ids = {
-        int(row["amethys_id"])
-        for row in connection.execute(
-            "SELECT amethys_id, store, external_id, store_url FROM game_stores"
-        )
-        if isinstance(row["external_id"], str)
-        and bool(row["external_id"].strip())
-        and isinstance(row["store_url"], str)
-        and is_valid_store_url(row["store_url"], row["store"])
-    }
+    store_rows = connection.execute(
+        "SELECT amethys_id, store, external_id, store_url FROM game_stores"
+    ).fetchall()
+    storefront_game_ids: set[int] = set()
+    store_games: dict[str, set[int]] = {}
+    store_identity_counts: dict[str, int] = {}
+    for row in store_rows:
+        if not is_valid_store_identity(row["store"], row["external_id"], row["store_url"]):
+            continue
+        game_id = int(row["amethys_id"])
+        store_name = str(row["store"])
+        storefront_game_ids.add(game_id)
+        store_games.setdefault(store_name, set()).add(game_id)
+        store_identity_counts[store_name] = store_identity_counts.get(store_name, 0) + 1
     index_rows = [
         row
         for row in connection.execute(
@@ -761,14 +776,11 @@ def main() -> None:
     store_product_count = len(index_rows)
     store_coverage = [
         {
-            "store": row["store"],
-            "game_count": int(row["game_count"]),
-            "identity_count": int(row["identity_count"]),
+            "store": store_name,
+            "game_count": len(game_ids),
+            "identity_count": store_identity_counts[store_name],
         }
-        for row in connection.execute(
-            """SELECT store, COUNT(DISTINCT amethys_id) AS game_count, COUNT(*) AS identity_count
-               FROM game_stores GROUP BY store ORDER BY store"""
-        )
+        for store_name, game_ids in sorted(store_games.items())
     ]
     promotions_by_game: dict[int, list[dict]] = {}
     for promotion in connection.execute(

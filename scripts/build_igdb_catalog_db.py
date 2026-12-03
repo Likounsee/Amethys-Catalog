@@ -179,6 +179,11 @@ def iso_currency_minor_unit_exponent(currency: str) -> int:
 
     # Use the same published ISO 4217 data source as the Rust client instead
     # of silently treating unknown, withdrawn or non-monetary codes as 2dp.
+    # XAD is present in the Python package's source table but belongs to
+    # ISO 4217 List Two, not the List One currencies/funds accepted by Amethys.
+    if currency == "XAD":
+        raise ValueError("ISO 4217 List Two code XAD is not a storefront currency")
+
     from iso4217 import Currency
 
     try:

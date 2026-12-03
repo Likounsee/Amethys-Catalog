@@ -352,7 +352,8 @@ def main() -> None:
         f"Validated {len(ids)} purchasable games from {manifest['game_count']} master entries, {len(manifest['shards']['files'])} shards "
         f"and {manifest['store_identity_count']} store identities "
         f"plus {manifest['source_identity_count']} source identities and "
-        f"{verified_promotions} verified promotions and {verified_prices} regional prices."
+        f"{verified_promotions} verified promotions and {verified_prices} regional prices "
+        f"({fresh_price_count} fresh); regional price sidecar={bool(regional_price_index)}."
     )
 
 

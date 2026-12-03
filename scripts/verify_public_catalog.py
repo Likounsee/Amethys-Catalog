@@ -11,10 +11,10 @@ import zstandard
 
 try:
     # Works when invoked as a module from the repository root.
-    from scripts.build_igdb_catalog_db import STORE_URL_HOSTS, is_valid_cover_url, is_valid_store_url
+    from scripts.build_igdb_catalog_db import STORE_URL_HOSTS, iso_currency_minor_unit_exponent, is_valid_cover_url, is_valid_store_url
 except ModuleNotFoundError:
     # Direct script execution puts scripts/, not the repository root, on sys.path.
-    from build_igdb_catalog_db import STORE_URL_HOSTS, is_valid_cover_url, is_valid_store_url
+    from build_igdb_catalog_db import STORE_URL_HOSTS, iso_currency_minor_unit_exponent, is_valid_cover_url, is_valid_store_url
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC = ROOT / "public"
@@ -173,6 +173,10 @@ def main() -> None:
                 assert isinstance(current_price, int) and not isinstance(current_price, bool) and current_price >= 0, f"game {game_id} has an invalid current price"
                 assert regular_price is None or (isinstance(regular_price, int) and not isinstance(regular_price, bool) and regular_price >= current_price), f"game {game_id} has an invalid regular price"
                 assert isinstance(exponent, int) and not isinstance(exponent, bool) and 0 <= exponent <= 4, f"game {game_id} has an invalid minor-unit exponent"
+                assert exponent == iso_currency_minor_unit_exponent(currency), (
+                    f"game {game_id} price currency {currency} requires minor-unit exponent "
+                    f"{iso_currency_minor_unit_exponent(currency)}, got {exponent}"
+                )
                 assert isinstance(price.get("price_id"), str) and price["price_id"], f"game {game_id} has an invalid price ID"
                 assert isinstance(price.get("source"), str) and price["source"], f"game {game_id} has an invalid price source"
                 assert is_valid_store_url(price.get("source_url", ""), store_name), f"game {game_id} has an invalid price source URL"

@@ -945,6 +945,8 @@ def main() -> None:
             "name": store["store_name"],
             "url": store["store_url"],
         })
+    for identities in price_stores_by_game.values():
+        identities.sort(key=lambda store: (store["store"], store["external_id"]))
 
     def search_index_row(row: sqlite3.Row) -> list:
         amethys_id = int(row["amethys_id"])

@@ -93,19 +93,70 @@ def fetch_app_price(appid: str, country: str, *, opener=urllib.request.urlopen) 
             raise CollectionError(f"Steam request failed for app {appid}/{country}") from None
     raise CollectionError(f"Steam retry limit reached for app {appid}/{country}")
 
+def _valid_cached_observation(entry: Any, now: dt.datetime) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    appid, country = entry.get("external_id"), entry.get("region_country")
+    if not isinstance(appid, str) or not APP_ID_RE.fullmatch(appid):
+        return False
+    if not isinstance(country, str) or not re.fullmatch(r"[A-Z]{2}", country):
+        return False
+    if entry.get("store") != "steam" or entry.get("source") != SOURCE:
+        return False
+    if entry.get("source_url") != STORE_URL.format(appid=appid):
+        return False
+    try:
+        timestamp = dt.datetime.fromisoformat(entry["checked_at"].replace("Z", "+00:00"))
+    except (KeyError, AttributeError, TypeError, ValueError):
+        return False
+    if timestamp.tzinfo is None:
+        return False
+    age = (now - timestamp.astimezone(dt.timezone.utc)).total_seconds()
+    if age < 0 or age > CACHE_TTL_SECONDS:
+        return False
+    status = entry.get("status")
+    if status not in {"priced", "free", "no_price", "unavailable"}:
+        return False
+    if status == "priced":
+        currency = entry.get("currency")
+        final, initial = entry.get("steam_final_raw"), entry.get("steam_initial_raw")
+        discount = entry.get("discount_percent")
+        if currency not in LIVE_CURRENCIES:
+            return False
+        if not isinstance(final, int) or isinstance(final, bool) or final < 0:
+            return False
+        if not isinstance(initial, int) or isinstance(initial, bool) or initial < final:
+            return False
+        if not isinstance(entry.get("final_formatted"), str) or not entry["final_formatted"].strip():
+            return False
+        if not isinstance(entry.get("initial_formatted"), str) or not entry["initial_formatted"].strip():
+            return False
+        if discount is not None and (
+            not isinstance(discount, int) or isinstance(discount, bool) or not 0 <= discount <= 100
+        ):
+            return False
+    return True
+
+
 def load_cache(path: Path) -> dict[str,dict[str,Any]]:
-    if not path.exists(): return {}
-    try: data=json.loads(path.read_text(encoding="utf-8"))
-    except (OSError,json.JSONDecodeError): return {}
-    entries=data.get("observations") if isinstance(data,dict) else None
-    if not isinstance(entries,list): return {}
-    cache, now = {}, dt.datetime.now(dt.timezone.utc)
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    entries = data.get("observations") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        return {}
+    cache: dict[str,dict[str,Any]] = {}
+    now = dt.datetime.now(dt.timezone.utc)
     for entry in entries:
-        if not isinstance(entry,dict): continue
-        try: timestamp=dt.datetime.fromisoformat(entry["checked_at"].replace("Z","+00:00"))
-        except (KeyError,AttributeError,ValueError): continue
-        if timestamp.tzinfo is None or (now-timestamp).total_seconds()>CACHE_TTL_SECONDS: continue
-        cache[f"{entry.get('external_id')}:{str(entry.get('region_country','')).lower()}"]=entry
+        if not _valid_cached_observation(entry, now):
+            continue
+        key = f"{entry['external_id']}:{entry['region_country'].lower()}"
+        previous = cache.get(key)
+        if previous is None or entry["checked_at"] > previous["checked_at"]:
+            cache[key] = entry
     return cache
 
 def write_observations(path: Path, observations: list[dict[str,Any]]) -> None:
@@ -116,15 +167,23 @@ def write_observations(path: Path, observations: list[dict[str,Any]]) -> None:
     temporary.replace(path)
 
 def collect(appids: list[str], countries: list[str], output: Path, cache_path: Path, delay: float=1.5) -> list[dict[str,Any]]:
-    cache=load_cache(cache_path); observations=[]
+    cache = load_cache(cache_path)
+    observations = []
     for appid in appids:
         for country in countries:
-            cached=cache.get(f"{appid}:{country}")
-            if cached is not None: observations.append(cached); continue
-            observation=fetch_app_price(appid,country); observations.append(observation)
-            write_observations(cache_path,observations)
+            key = f"{appid}:{country}"
+            cached = cache.get(key)
+            if cached is not None:
+                observations.append(cached)
+                continue
+            observation = fetch_app_price(appid, country)
+            observations.append(observation)
+            cache[key] = observation
+            # Keep unrelated, still-fresh cache entries instead of replacing the
+            # entire cache with only the current explicitly requested sample.
+            write_observations(cache_path, list(cache.values()))
             time.sleep(delay)
-    write_observations(output,observations)
+    write_observations(output, observations)
     return observations
 
 def main() -> int:

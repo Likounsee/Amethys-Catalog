@@ -167,19 +167,27 @@ def load_identity_state() -> tuple[
 
 
 def iso_currency_minor_unit_exponent(currency: str) -> int:
-    """Return the ISO 4217 minor-unit exponent for a currency code."""
-    if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha() or currency != currency.upper():
+    """Return the minor-unit exponent for a current ISO 4217 List One code."""
+    if (
+        not isinstance(currency, str)
+        or len(currency) != 3
+        or not currency.isascii()
+        or not currency.isalpha()
+        or currency != currency.upper()
+    ):
         raise ValueError("currency must be an uppercase ISO currency code")
-    if currency in {
-        "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW",
-        "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF",
-    }:
-        return 0
-    if currency in {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}:
-        return 3
-    if currency in {"CLF", "UYW"}:
-        return 4
-    return 2
+
+    # Use the same published ISO 4217 data source as the Rust client instead
+    # of silently treating unknown, withdrawn or non-monetary codes as 2dp.
+    from iso4217 import Currency
+
+    try:
+        exponent = Currency(currency).exponent
+    except ValueError:
+        raise ValueError(f"unsupported or inactive ISO 4217 currency code: {currency}") from None
+    if exponent is None or not 0 <= exponent <= 4:
+        raise ValueError(f"ISO 4217 currency {currency} has no supported minor unit")
+    return exponent
 
 
 STORE_URL_HOSTS = {
@@ -335,8 +343,10 @@ def import_store_promotions(connection: sqlite3.Connection, generated_at: str) -
             raise ValueError(f"Promotion {promotion_id} has an invalid current price")
         if not isinstance(regular_price, int) or isinstance(regular_price, bool) or regular_price <= current_price or regular_price > 9_223_372_036_854_775_807:
             raise ValueError(f"Promotion {promotion_id} regular price must exceed its current price")
-        if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha() or currency != currency.upper():
-            raise ValueError(f"Promotion {promotion_id} must use an uppercase ISO currency code")
+        try:
+            iso_currency_minor_unit_exponent(currency)
+        except ValueError as error:
+            raise ValueError(f"Promotion {promotion_id} has invalid currency: {error}") from None
         product_key = (store, external_id, currency)
         if product_key in seen_products:
             raise ValueError(
@@ -427,8 +437,10 @@ def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> in
             raise ValueError(f"Price {price_id} has an invalid store product ID")
         if not isinstance(region, str) or len(region) != 2 or not region.isascii() or not region.isalpha() or region != region.upper():
             raise ValueError(f"Price {price_id} must use an uppercase ISO 3166-1 alpha-2 region")
-        if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha() or currency != currency.upper():
-            raise ValueError(f"Price {price_id} must use an uppercase ISO currency code")
+        try:
+            expected_exponent = iso_currency_minor_unit_exponent(currency)
+        except ValueError as error:
+            raise ValueError(f"Price {price_id} has invalid currency: {error}") from None
         if not isinstance(current_price, int) or isinstance(current_price, bool) or not 0 <= current_price <= 9_223_372_036_854_775_807:
             raise ValueError(f"Price {price_id} has an invalid current price")
         if regular_price is not None and (
@@ -438,7 +450,6 @@ def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> in
             raise ValueError(f"Price {price_id} has an invalid regular price")
         if not isinstance(exponent, int) or isinstance(exponent, bool) or not 0 <= exponent <= 4:
             raise ValueError(f"Price {price_id} has an invalid minor-unit exponent")
-        expected_exponent = iso_currency_minor_unit_exponent(currency)
         if exponent != expected_exponent:
             raise ValueError(
                 f"Price {price_id} currency {currency} requires minor-unit exponent "

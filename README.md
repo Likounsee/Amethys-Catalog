@@ -9,6 +9,7 @@ This repository is deliberately separate from the launcher source code. Its GitH
 - `manifest.json`: version, counts, checksums and shard layout.
 - The optional immutable regional-price sidecar carries verified snapshots and the exact store identities needed to validate them. The main six-field search index remains unchanged for compatibility with existing launcher releases.
 - `versions/{generation}/index/games-index.json.zst`: immutable compact offline search index.
+- `versions/{generation}/index/regional-prices-index.json.zst`: optional immutable regional-price sidecar, present only when fresh approved observations exist.
 - `versions/{generation}/shards/{bucket}.json.zst`: immutable detail shards grouped by Amethys ID range.
 - `versions/{generation}/metadata/genres.json`: immutable shared genre list.
 - `manifest.json`: latest generation pointer, published only after all referenced files have been verified.
@@ -31,7 +32,7 @@ The global Store catalogue is separate from each PC's local installed-game libra
 
 The stable Amethys ID registry lives in this repository and is required for every build. The workflow refuses to generate a fresh registry if this file is missing: published Amethys IDs must remain stable and must never be reused.
 
-The workflow also runs every Monday at 04:17 UTC. The current ingestion adapter imports Windows PC metadata from IGDB, validates the SQLite source, compact index, detail shards and checksums, archives the immutable generation, then publishes the static site. The launcher reads the root manifest and downloads only the versioned files named by it. IGDB is an ingestion source, not the owner of Amethys game identities or the permanent catalogue format. Future official publisher/store feeds can be added as separate ingestion adapters without changing Amethys IDs or the public distribution contract.
+The workflow also runs every Monday at 04:17 UTC. Changes to the price feed or its approval registry trigger an immediate rebuild. The 48-hour price freshness policy still requires the source to provide new verified observations at least every 48 hours; the weekly IGDB schedule alone does not keep prices fresh. The current ingestion adapter imports Windows PC metadata from IGDB, validates the SQLite source, compact index, detail shards and checksums, archives the immutable generation, then publishes the static site. The launcher reads the root manifest and downloads only the versioned files named by it. IGDB is an ingestion source, not the owner of Amethys game identities or the permanent catalogue format. Future official publisher/store feeds can be added as separate ingestion adapters without changing Amethys IDs or the public distribution contract.
 
 ## Data scope
 
@@ -84,6 +85,12 @@ Its output preserves Steam's raw integer fields and formatted display values.
 Raw integers are not treated as ISO minor units until their semantics have been
 verified for every currency. See
 [the technical note](doc/technical/STEAM-REGIONAL-PRICE-COLLECTOR.md).
+
+Production price observations require explicit source approval. The production
+allowlist is `catalogs/approved-price-sources.json`; it is intentionally empty
+until display and redistribution rights have been reviewed. The generator and
+post-deployment verifier both enforce it. See
+[the source authorization policy](doc/technical/PRICE-SOURCE-AUTHORIZATION.md).
 
 
 ## Regional store price snapshots

@@ -64,7 +64,7 @@ class StoreUrlValidationTests(unittest.TestCase):
             "https://www.ea.com/games/example",
             "https://store.ubisoft.com/game/example",
             "https://us.shop.battle.net/en-us/product/example",
-            "https://gaming.amazon.com/",
+            "https://gaming.amazon.com/game/example",
             "https://www.humblebundle.com/store/example",
             "https://example.com:443/product?id=42",
         ):
@@ -79,7 +79,7 @@ class StoreUrlValidationTests(unittest.TestCase):
             "ea": "https://www.ea.com/games/example",
             "ubisoft": "https://store.ubisoft.com/game/example",
             "battle-net": "https://us.shop.battle.net/en-us/product/example",
-            "amazon-games": "https://gaming.amazon.com/",
+            "amazon-games": "https://gaming.amazon.com/game/example",
             "humble": "https://www.humblebundle.com/store/example",
         }
         for store, url in valid.items():
@@ -131,7 +131,7 @@ class StorefrontEligibilityTests(unittest.TestCase):
             "ea": "https://www.ea.com/games/example",
             "ubisoft": "https://store.ubisoft.com/game/example",
             "battle-net": "https://us.shop.battle.net/en-us/product/example",
-            "amazon-games": "https://gaming.amazon.com/",
+            "amazon-games": "https://gaming.amazon.com/game/example",
             "humble": "https://www.humblebundle.com/store/example",
         }
         for store, url in valid.items():
@@ -177,7 +177,7 @@ class StoreRecordTests(unittest.TestCase):
             "Origin": ("ea", "https://www.ea.com/games/example"),
             "Ubisoft Connect": ("ubisoft", "https://store.ubisoft.com/game/example"),
             "Battle.net": ("battle-net", "https://us.shop.battle.net/en-us/product/example"),
-            "Amazon Games": ("amazon-games", "https://gaming.amazon.com/"),
+            "Amazon Games": ("amazon-games", "https://gaming.amazon.com/game/example"),
             "Amazon ADG": ("amazon-games", "https://www.amazon.com/dp/B000000000/"),
             "Humble Store": ("humble", "https://www.humblebundle.com/store/example"),
         }

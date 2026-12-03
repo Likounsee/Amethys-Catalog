@@ -761,6 +761,9 @@ def main() -> None:
             "records": len(value) if isinstance(value, list) else None,
             "compressed_size": len(compressed),
             "compressed_sha256": hashlib.sha256(compressed).hexdigest(),
+            # Also describe the exact bytes produced after decompression.
+            "size": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
         }
 
     def write_json(path: Path, value: object) -> dict:

@@ -759,6 +759,17 @@ def main() -> None:
         if int(row["amethys_id"]) in storefront_game_ids
     ]
     store_product_count = len(index_rows)
+    store_coverage = [
+        {
+            "store": row["store"],
+            "game_count": int(row["game_count"]),
+            "identity_count": int(row["identity_count"]),
+        }
+        for row in connection.execute(
+            """SELECT store, COUNT(DISTINCT amethys_id) AS game_count, COUNT(*) AS identity_count
+               FROM game_stores GROUP BY store ORDER BY store"""
+        )
+    ]
     promotions_by_game: dict[int, list[dict]] = {}
     for promotion in connection.execute(
         """SELECT promotion_id, amethys_id, store, external_id, current_price_minor,
@@ -907,6 +918,11 @@ def main() -> None:
         "game_count": inserted_games,
         "store_product_count": store_product_count,
         "store_identity_count": inserted_stores,
+        "coverage": {
+            "storefront_games": store_product_count,
+            "games_without_valid_store_identity": inserted_games - store_product_count,
+            "by_store": store_coverage,
+        },
         "source_identity_count": source_identity_count,
         "promotion_count": inserted_promotions,
         "price_count": inserted_prices,
@@ -929,6 +945,9 @@ def main() -> None:
     print(
         f"Built {inserted_games} Windows PC games with {inserted_stores} supported store identities; "
         f"and skipped {skipped_duplicate_store_ids} duplicate store identities; "
+        f"storefront coverage={store_product_count}/{inserted_games}, "
+        f"without verified store identity={inserted_games - store_product_count}; "
+        f"by store={store_coverage}; "
         f"published {inserted_promotions} verified promotions and {inserted_prices} regional prices "
         f"across {len(shard_manifest)} detail shards. "
         f"Search index={index_info['compressed_size']:,} bytes."

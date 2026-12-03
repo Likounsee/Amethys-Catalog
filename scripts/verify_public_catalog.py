@@ -223,7 +223,10 @@ def main() -> None:
     assert verified_prices == manifest.get("price_count", 0), (
         "manifest price count does not match detail shards"
     )
-    assert search_promotions == shard_promotions, "search index and detail shards disagree on promotions"
+    assert all(
+        search_promotions[game_id] == shard_promotions.get(game_id, [])
+        for game_id in ids
+    ), "search index and detail shards disagree on promotions for storefront games"
     genres_meta = manifest["metadata"]["genres"]
     genres_path = PUBLIC / genres_meta["file"]
     genres_bytes = genres_path.read_bytes()

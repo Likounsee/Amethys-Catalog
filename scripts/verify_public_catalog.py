@@ -241,6 +241,9 @@ def main() -> None:
                     )
                 ]
                 assert matching_stores, f"game {game_id} has fresh prices without a store identity"
+                matching_stores.sort(
+                    key=lambda store: (store["store"], store["external_id"])
+                )
                 expected_price_rows[game_id] = [game_id, fresh_prices, matching_stores]
             source_ids = record.get("source_ids", [])
             assert isinstance(source_ids, list), (

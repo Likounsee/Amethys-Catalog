@@ -77,6 +77,8 @@ def main() -> None:
     verified_promotions = 0
     verified_prices = 0
     shard_promotions: dict[int, list[dict]] = {}
+    store_games: dict[str, set[int]] = {}
+    store_identity_counts: dict[str, int] = {}
     for item in manifest["shards"]["files"]:
         assert item["file"] == f"{version_prefix}/shards/{item['bucket']:06d}.json.zst"
         path = PUBLIC / item["file"]
@@ -122,6 +124,8 @@ def main() -> None:
                 ), f"game {game_id} has an invalid store URL for {store_name}"
                 if store_url and is_valid_store_url(store_url, store_name):
                     storefront_game_ids.add(game_id)
+                    store_games.setdefault(store_name, set()).add(game_id)
+                    store_identity_counts[store_name] = store_identity_counts.get(store_name, 0) + 1
             verified_store_identities += len(stores)
             promotions = record.get("promotions", [])
             assert isinstance(promotions, list), f"game {game_id} has invalid promotions"
@@ -213,6 +217,25 @@ def main() -> None:
     assert set(ids).issubset(storefront_game_ids), "search index contains a game without a verified commercial store identity"
     assert verified_store_identities == manifest["store_identity_count"], (
         "manifest store identity count does not match detail shards"
+    )
+    coverage = manifest.get("coverage")
+    assert isinstance(coverage, dict), "manifest is missing catalogue coverage metrics"
+    assert coverage.get("storefront_games") == len(storefront_game_ids), (
+        "manifest storefront game coverage does not match detail shards"
+    )
+    assert coverage.get("games_without_valid_store_identity") == (
+        manifest["game_count"] - len(storefront_game_ids)
+    ), "manifest count of games without a valid store identity is incorrect"
+    actual_store_coverage = [
+        {
+            "store": store_name,
+            "game_count": len(game_ids),
+            "identity_count": store_identity_counts[store_name],
+        }
+        for store_name, game_ids in sorted(store_games.items())
+    ]
+    assert coverage.get("by_store") == actual_store_coverage, (
+        "manifest per-store coverage does not match detail shards"
     )
     assert verified_source_identities == manifest["source_identity_count"], (
         "manifest source identity count does not match detail shards"

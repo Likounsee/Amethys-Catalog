@@ -474,13 +474,13 @@ def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> in
             )
         if not isinstance(source, str) or not source.strip() or len(source) > 128:
             raise ValueError(f"Price {price_id} has an invalid source identifier")
-        if source not in approved_sources:
-            raise ValueError(
-                f"Price {price_id} uses source {source!r}, which is not approved for production"
-            )
         if source == "steam-storefront-appdetails-experimental":
             raise ValueError(
                 f"Price {price_id} comes from an experimental Steam endpoint and cannot be published"
+            )
+        if source not in approved_sources:
+            raise ValueError(
+                f"Price {price_id} uses source {source!r}, which is not approved for production"
             )
         if not isinstance(source_url, str) or not is_valid_store_url(source_url, store):
             raise ValueError(f"Price {price_id} must cite a valid official {store} HTTPS page")

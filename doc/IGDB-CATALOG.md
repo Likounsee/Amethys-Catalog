@@ -24,7 +24,7 @@ Le manifeste publie aussi `coverage.storefront_games`, `coverage.games_without_v
 
 La documentation Steamworks actuelle recommande `IStoreService/GetAppList` plutôt que l'ancien `ISteamApps/GetAppList`, désormais obsolète à l'échelle du catalogue. Le service officiel permet une pagination par `last_appid`, avec un maximum de 50 000 résultats par appel, et peut limiter les résultats aux jeux. Il exige une clé Web API et doit rester un collecteur serveur ; aucune clé ne doit être intégrée au launcher ou publiée dans le dépôt. Les AppIDs Steam sont des identités de boutique, jamais des identifiants Amethys.
 
-L'import officiel doit d'abord servir à vérifier les AppIDs déjà connus et à produire des candidats de rapprochement. Un titre identique ne suffit pas à fusionner automatiquement deux fiches : seules les correspondances d'identité vérifiables sont intégrées. Les AppIDs inconnus ou les rapprochements ambigus restent à examiner, sans création automatique d'identités à partir d'une simple similarité de nom.
+Le collecteur `scripts/collect_steam_store_catalog.py` et le workflow manuel `Official Steam store identity audit` téléchargent la liste officielle, puis comparent les AppIDs avec les identités `store:steam:{appid}` du registre. Le résultat est un artefact d'audit temporaire, jamais une publication automatique. Il requiert le secret `STEAM_WEB_API_KEY` dans les Actions du dépôt. Un titre identique ne suffit pas à fusionner automatiquement deux fiches : seules les correspondances d'identité vérifiables sont intégrées. Les AppIDs inconnus ou les rapprochements ambigus restent à examiner, sans création automatique d'identités à partir d'une simple similarité de nom.
 
 ## Consommation côté launcher
 

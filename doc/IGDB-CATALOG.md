@@ -6,12 +6,25 @@ Le dépôt dédié est [Likounsee/Amethys-Catalog](https://github.com/Likounsee/
 
 Le catalogue maître appartient à Amethys : ses identifiants, son format public et ses règles de validation ne doivent pas dépendre d'un fournisseur de métadonnées. Dans SQLite, `amethys_id` est la clé primaire de `games`. Les identifiants IGDB et les identifiants de boutiques sont conservés séparément dans `game_source_ids` et pointent vers l'identifiant Amethys. Aujourd'hui, IGDB est uniquement le premier adaptateur d'ingestion Windows PC. Le pipeline construit temporairement une base SQLite depuis cette source, valide son intégrité, puis publie uniquement des fichiers compacts :
 
-- `manifest.json` : version, nombre de jeux, empreintes SHA-256 et description des fragments.
-- `index/games-index.json.zst` : index de recherche hors ligne, limité à `amethys_id`, nom et slug.
-- `shards/{bucket}.json.zst` : fiches détaillées (dont les crédits développeur/éditeur facultatifs), identités génériques de sources (`source_ids`) et identités de boutiques, partitionnées par plages d'ID Amethys.
+- `manifest.json` : version, compteurs maître et Boutique, couverture par boutique, empreintes SHA-256 et description des fragments.
+- `index/games-index.json.zst` : index de recherche Boutique, limité aux fiches ayant au moins une identité commerciale vérifiée (boutique prise en charge, ID externe non vide, URL produit HTTPS sur le domaine officiel).
+- `shards/{bucket}.json.zst` : toutes les fiches maîtres, y compris celles sans offre de boutique, avec crédits développeur/éditeur facultatifs, identités génériques de sources (`source_ids`) et identités de boutiques, partitionnées par plages d'ID Amethys.
 - `metadata/genres.json` : liste des genres.
 
 La base SQLite complète et ses 150 Mo décompressés restent des artefacts de construction temporaires : ils ne sont pas publiés et ne sont jamais téléchargés par défaut par les utilisateurs.
+
+
+## Index Boutique et couverture (schéma catalogue 6)
+
+Le manifeste distingue désormais `game_count` (toutes les fiches maîtres) et `store_product_count` (fiches ayant au moins une identité commerciale vérifiée). L'index de recherche est volontairement un sous-ensemble des shards. Le vérificateur garantit que chaque ID de l'index existe dans les shards et possède une identité commerciale officielle valide. Les promotions de l'index sont comparées aux promotions des fiches correspondantes, sans exiger que les fiches non commerciales apparaissent dans l'index.
+
+Le manifeste publie aussi `coverage.storefront_games`, `coverage.games_without_valid_store_identity` et `coverage.by_store` (nombre de jeux et d'identités par boutique). Ces compteurs sont recalculés à partir des identités présentes dans les shards et vérifiés avant publication. Aucun jeu GOG, Epic, EA ou d'une autre boutique prise en charge n'est exclu au seul motif qu'il n'est pas sur Steam.
+
+## Source officielle Steam
+
+La documentation Steamworks actuelle recommande `IStoreService/GetAppList` plutôt que l'ancien `ISteamApps/GetAppList`, désormais obsolète à l'échelle du catalogue. Le service officiel permet une pagination par `last_appid`, avec un maximum de 50 000 résultats par appel, et peut limiter les résultats aux jeux. Il exige une clé Web API et doit rester un collecteur serveur ; aucune clé ne doit être intégrée au launcher ou publiée dans le dépôt. Les AppIDs Steam sont des identités de boutique, jamais des identifiants Amethys.
+
+L'import officiel doit d'abord servir à vérifier les AppIDs déjà connus et à produire des candidats de rapprochement. Un titre identique ne suffit pas à fusionner automatiquement deux fiches : seules les correspondances d'identité vérifiables sont intégrées. Les AppIDs inconnus ou les rapprochements ambigus restent à examiner, sans création automatique d'identités à partir d'une simple similarité de nom.
 
 ## Consommation côté launcher
 

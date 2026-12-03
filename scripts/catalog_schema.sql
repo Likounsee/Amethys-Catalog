@@ -65,7 +65,7 @@ CREATE TABLE store_promotions (
     checked_at         TEXT NOT NULL,
     source_url         TEXT NOT NULL,
     CHECK (valid_until > valid_from),
-    UNIQUE (store, external_id)
+    UNIQUE (store, external_id, currency)
 );
 CREATE INDEX idx_store_promotions_game ON store_promotions(amethys_id);
 CREATE INDEX idx_store_promotions_validity ON store_promotions(valid_from, valid_until);

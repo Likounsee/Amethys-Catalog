@@ -51,3 +51,14 @@ The promotion feed is intentionally empty until verified source data is
 available. IGDB supplies game metadata and store identities, not live prices or
 discounts. No price is inferred from metadata, scraped from an unapproved
 source, or fabricated by the catalogue builder.
+
+
+### Multi-currency offers
+
+A single official store product may have one current promotion record per ISO-4217
+currency. The uniqueness key is therefore `(store, external_id, currency)`, not
+just the product identity. Each currency amount must be observed from the store's
+official regional pricing data and verified independently; exchange-rate
+conversions must never be inserted as official offers. If a region/currency has
+no verified source value, omit that offer. The launcher can then select an exact
+currency match and fall back to a clearly labelled original-currency price.

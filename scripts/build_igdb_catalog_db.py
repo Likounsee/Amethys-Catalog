@@ -500,6 +500,32 @@ def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> in
     return imported
 
 
+def summarize_price_freshness(
+    prices_by_game: dict[int, list[dict]],
+    generated_at: str,
+) -> tuple[int, str | None]:
+    """Count snapshots no older than 48 hours at catalogue generation time."""
+    generated = dt.datetime.strptime(generated_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=dt.timezone.utc
+    )
+    fresh_after = generated - dt.timedelta(hours=48)
+    fresh_count = 0
+    latest_checked_at: str | None = None
+    latest_datetime: dt.datetime | None = None
+    for prices in prices_by_game.values():
+        for price in prices:
+            checked_at = price["checked_at"]
+            checked = dt.datetime.strptime(checked_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+                tzinfo=dt.timezone.utc
+            )
+            if latest_datetime is None or checked > latest_datetime:
+                latest_datetime = checked
+                latest_checked_at = checked_at
+            if fresh_after <= checked <= generated:
+                fresh_count += 1
+    return fresh_count, latest_checked_at
+
+
 def company_credits(game: dict) -> tuple[str | None, str | None]:
     """Return bounded, deterministic developer and publisher display names."""
     developers: set[str] = set()
@@ -1006,9 +1032,15 @@ def main() -> None:
         {"schema_version": 1, "genres": sorted(genres_seen, key=str.casefold)},
     )
 
+    fresh_price_count, latest_price_checked_at = summarize_price_freshness(
+        prices_by_game, generated_at
+    )
     manifest = {
         "manifest_schema_version": 3,
-        "catalog_schema_version": 6,
+        # Schema 7 adds regional snapshots to compact search rows. Keep schema
+        # 6 while the production feed is empty so existing launchers remain
+        # compatible until a real price generation is ready.
+        "catalog_schema_version": 7 if inserted_prices else 6,
         "catalog_version": generated_at,
         "generated_at": generated_at,
         "source": "IGDB",
@@ -1024,6 +1056,9 @@ def main() -> None:
         "source_identity_count": source_identity_count,
         "promotion_count": inserted_promotions,
         "price_count": inserted_prices,
+        "fresh_price_count": fresh_price_count,
+        "price_freshness_window_seconds": 48 * 60 * 60,
+        "latest_price_checked_at": latest_price_checked_at,
         "search_index": {
             **index_info,
             "format": "json-array-zstd",

@@ -10,6 +10,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import zstandard
+
 
 def fetch(url: str) -> bytes:
     last_error: Exception | None = None
@@ -52,7 +54,7 @@ def safe_asset_url(base_url: str, relative: str) -> str:
     return url
 
 
-def verify_asset(base_url: str, descriptor: dict, *, size_key: str, hash_key: str) -> None:
+def verify_asset(base_url: str, descriptor: dict, *, size_key: str, hash_key: str) -> bytes:
     relative = descriptor.get("file")
     url = safe_asset_url(base_url, relative)
     data = fetch(url)
@@ -69,6 +71,35 @@ def verify_asset(base_url: str, descriptor: dict, *, size_key: str, hash_key: st
             f"published asset SHA-256 mismatch for {relative}: "
             f"expected {expected_hash}, received {actual_hash}"
         )
+    return data
+
+
+def verify_uncompressed_asset(compressed: bytes, descriptor: dict) -> bytes:
+    relative = descriptor.get("file")
+    expected_size = descriptor.get("size")
+    expected_hash = descriptor.get("sha256")
+    if not isinstance(expected_size, int) or not 0 < expected_size <= 128 * 1024 * 1024:
+        raise RuntimeError(
+            f"published asset has missing or unsafe uncompressed size for {relative}: {expected_size}"
+        )
+    try:
+        decoded = zstandard.ZstdDecompressor().decompress(
+            compressed, max_output_size=expected_size
+        )
+    except zstandard.ZstdError as error:
+        raise RuntimeError(f"published asset decompression failed for {relative}: {error}") from None
+    actual_hash = hashlib.sha256(decoded).hexdigest()
+    if len(decoded) != expected_size:
+        raise RuntimeError(
+            f"published uncompressed asset size mismatch for {relative}: "
+            f"expected {expected_size}, received {len(decoded)}"
+        )
+    if not isinstance(expected_hash, str) or actual_hash != expected_hash:
+        raise RuntimeError(
+            f"published uncompressed asset SHA-256 mismatch for {relative}: "
+            f"expected {expected_hash}, received {actual_hash}"
+        )
+    return decoded
 
 
 def main() -> None:
@@ -84,12 +115,13 @@ def main() -> None:
     if manifest.get("manifest_schema_version") != 3:
         raise RuntimeError("published manifest does not use immutable catalogue schema 3")
 
-    verify_asset(
+    index_compressed = verify_asset(
         base_url,
         manifest["search_index"],
         size_key="compressed_size",
         hash_key="compressed_sha256",
     )
+    verify_uncompressed_asset(index_compressed, manifest["search_index"])
     verify_asset(
         base_url,
         manifest["metadata"]["genres"],
@@ -100,12 +132,13 @@ def main() -> None:
     if not isinstance(shards, list) or not shards:
         raise RuntimeError("published manifest contains no detail shards")
     for descriptor in shards:
-        verify_asset(
+        compressed = verify_asset(
             base_url,
             descriptor,
             size_key="compressed_size",
             hash_key="compressed_sha256",
         )
+        verify_uncompressed_asset(compressed, descriptor)
 
     print(
         f"Live catalogue verified: {manifest['game_count']} games, "

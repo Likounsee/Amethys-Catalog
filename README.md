@@ -7,6 +7,7 @@ This repository is deliberately separate from the launcher source code. Its GitH
 ## Published format
 
 - `manifest.json`: version, counts, checksums and shard layout.
+- The compact search index carries verified regional price snapshots and the exact store identities needed to validate them for games with available prices; legacy rows without prices remain supported.
 - `versions/{generation}/index/games-index.json.zst`: immutable compact offline search index.
 - `versions/{generation}/shards/{bucket}.json.zst`: immutable detail shards grouped by Amethys ID range.
 - `versions/{generation}/metadata/genres.json`: immutable shared genre list.

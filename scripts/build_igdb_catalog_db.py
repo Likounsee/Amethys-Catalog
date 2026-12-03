@@ -500,15 +500,22 @@ def import_store_prices(connection: sqlite3.Connection, generated_at: str) -> in
     return imported
 
 
+def price_is_fresh(price: dict, generated_at: str) -> bool:
+    """Return whether a snapshot was verified within the 48-hour build window."""
+    generated = dt.datetime.strptime(generated_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=dt.timezone.utc
+    )
+    checked = dt.datetime.strptime(price["checked_at"], "%Y-%m-%dT%H:%M:%SZ").replace(
+        tzinfo=dt.timezone.utc
+    )
+    return generated - dt.timedelta(hours=48) <= checked <= generated
+
+
 def summarize_price_freshness(
     prices_by_game: dict[int, list[dict]],
     generated_at: str,
 ) -> tuple[int, str | None]:
     """Count snapshots no older than 48 hours at catalogue generation time."""
-    generated = dt.datetime.strptime(generated_at, "%Y-%m-%dT%H:%M:%SZ").replace(
-        tzinfo=dt.timezone.utc
-    )
-    fresh_after = generated - dt.timedelta(hours=48)
     fresh_count = 0
     latest_checked_at: str | None = None
     latest_datetime: dt.datetime | None = None
@@ -521,7 +528,7 @@ def summarize_price_freshness(
             if latest_datetime is None or checked > latest_datetime:
                 latest_datetime = checked
                 latest_checked_at = checked_at
-            if fresh_after <= checked <= generated:
+            if price_is_fresh(price, generated_at):
                 fresh_count += 1
     return fresh_count, latest_checked_at
 
@@ -903,10 +910,25 @@ def main() -> None:
             "source": price["source"],
             "source_url": price["source_url"],
         })
+    fresh_price_count, latest_price_checked_at = summarize_price_freshness(
+        prices_by_game, generated_at
+    )
+    fresh_prices_by_game = {
+        amethys_id: [
+            price for price in prices if price_is_fresh(price, generated_at)
+        ]
+        for amethys_id, prices in prices_by_game.items()
+    }
+    fresh_prices_by_game = {
+        amethys_id: prices
+        for amethys_id, prices in fresh_prices_by_game.items()
+        if prices
+    }
+
     price_stores_by_game: dict[int, list[dict]] = {}
     for store in store_rows:
         amethys_id = int(store["amethys_id"])
-        if amethys_id not in prices_by_game or not is_valid_store_identity(
+        if amethys_id not in fresh_prices_by_game or not is_valid_store_identity(
             store["store"], store["external_id"], store["store_url"]
         ):
             continue
@@ -914,7 +936,7 @@ def main() -> None:
             price["store"] == store["store"]
             and price["external_id"] == store["external_id"]
             and price["source_url"] == store["store_url"]
-            for price in prices_by_game[amethys_id]
+            for price in fresh_prices_by_game[amethys_id]
         ):
             continue
         price_stores_by_game.setdefault(amethys_id, []).append({
@@ -934,16 +956,24 @@ def main() -> None:
             row["cover_url"],
             promotions_by_game.get(amethys_id, []),
         ]
-        prices = prices_by_game.get(amethys_id, [])
-        if prices:
-            # Regional prices travel with the compact search result so the
-            # Store grid can show the same verified snapshot as the detail page.
-            # Store identities are included solely to validate the price URL/ID.
-            record.extend([prices, price_stores_by_game.get(amethys_id, [])])
         return record
 
     search_index = [search_index_row(row) for row in index_rows]
     index_info = write_zstd_json(index_dir / "games-index.json.zst", search_index)
+
+    regional_price_index_rows = [
+        [
+            amethys_id,
+            fresh_prices_by_game[amethys_id],
+            price_stores_by_game.get(amethys_id, []),
+        ]
+        for amethys_id in sorted(fresh_prices_by_game)
+    ]
+    regional_price_index_info = (
+        write_zstd_json(index_dir / "regional-prices-index.json.zst", regional_price_index_rows)
+        if regional_price_index_rows
+        else None
+    )
 
     shard_size = 1000
     shard_manifest = []
@@ -1032,15 +1062,12 @@ def main() -> None:
         {"schema_version": 1, "genres": sorted(genres_seen, key=str.casefold)},
     )
 
-    fresh_price_count, latest_price_checked_at = summarize_price_freshness(
-        prices_by_game, generated_at
-    )
     manifest = {
         "manifest_schema_version": 3,
         # Schema 7 adds regional snapshots to compact search rows. Keep schema
         # 6 while the production feed is empty so existing launchers remain
         # compatible until a real price generation is ready.
-        "catalog_schema_version": 7 if inserted_prices else 6,
+        "catalog_schema_version": 6,
         "catalog_version": generated_at,
         "generated_at": generated_at,
         "source": "IGDB",
@@ -1062,7 +1089,7 @@ def main() -> None:
         "search_index": {
             **index_info,
             "format": "json-array-zstd",
-            "record_fields": ["amethys_id", "name", "slug", "genres", "cover_url", "promotions", "prices", "stores"],
+            "record_fields": ["amethys_id", "name", "slug", "genres", "cover_url", "promotions"],
         },
         "shards": {
             "scheme": "amethys-id-range-v1",
@@ -1073,6 +1100,13 @@ def main() -> None:
         },
         "metadata": {"genres": genres_info},
     }
+    if regional_price_index_info is not None:
+        manifest["regional_prices_index"] = {
+            **regional_price_index_info,
+            "format": "json-array-zstd",
+            "records": len(regional_price_index_rows),
+            "record_fields": ["amethys_id", "prices", "stores"],
+        }
     write_json(public_dir / "manifest.json", manifest)
 
     source_platform_summary = {

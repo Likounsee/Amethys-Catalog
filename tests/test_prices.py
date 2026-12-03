@@ -109,6 +109,27 @@ class StorePriceFeedTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     self.import_prices()
 
+    def test_uses_current_iso_4217_minor_units(self):
+        for currency, exponent in (
+            ("EUR", 2),
+            ("JPY", 0),
+            ("KWD", 3),
+            ("CLF", 4),
+            ("UYW", 4),
+            ("XCG", 2),
+        ):
+            with self.subTest(currency=currency):
+                self.assertEqual(
+                    builder.iso_currency_minor_unit_exponent(currency),
+                    exponent,
+                )
+
+    def test_rejects_unknown_withdrawn_and_non_monetary_currency_codes(self):
+        for currency in ("ZZZ", "BGN", "XAD", "XAU", "XTS"):
+            with self.subTest(currency=currency):
+                with self.assertRaises(ValueError):
+                    builder.iso_currency_minor_unit_exponent(currency)
+
     def test_rejects_currency_minor_unit_exponent_mismatches(self):
         for currency, exponent, expected in (
             ("JPY", 2, 0),

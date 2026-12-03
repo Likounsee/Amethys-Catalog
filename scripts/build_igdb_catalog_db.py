@@ -905,6 +905,7 @@ def main() -> None:
         "source": "IGDB",
         "platform": "windows-pc",
         "game_count": inserted_games,
+        "store_product_count": store_product_count,
         "store_identity_count": inserted_stores,
         "source_identity_count": source_identity_count,
         "promotion_count": inserted_promotions,

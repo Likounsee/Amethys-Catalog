@@ -548,6 +548,7 @@ def main() -> None:
     inserted_games = 0
     inserted_stores = 0
     skipped_duplicate_store_ids = 0
+    external_source_counts: dict[str, int] = {}
     inserted_promotions = 0
     inserted_prices = 0
     last_igdb_id = 0
@@ -594,6 +595,9 @@ def main() -> None:
                     store_rows = []
                     seen_store_keys: set[tuple[str, str]] = set()
                     for external in game.get("external_games") or []:
+                        source = external.get("external_game_source") or {}
+                        source_name = str(source.get("name") or "").strip().lower() or "<missing>"
+                        external_source_counts[source_name] = external_source_counts.get(source_name, 0) + 1
                         record = store_record(game, external)
                         if not record:
                             continue
@@ -1001,6 +1005,7 @@ def main() -> None:
         f"storefront coverage={store_product_count}/{inserted_games}, "
         f"without verified store identity={inserted_games - store_product_count}; "
         f"by store={store_coverage}; "
+        f"IGDB external sources={dict(sorted(external_source_counts.items()))}; "
         f"published {inserted_promotions} verified promotions and {inserted_prices} regional prices "
         f"across {len(shard_manifest)} detail shards. "
         f"Search index={index_info['compressed_size']:,} bytes."

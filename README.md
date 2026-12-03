@@ -62,3 +62,22 @@ official regional pricing data and verified independently; exchange-rate
 conversions must never be inserted as official offers. If a region/currency has
 no verified source value, omit that offer. The launcher can then select an exact
 currency match and fall back to a clearly labelled original-currency price.
+
+
+## Experimental Steam regional price sampling
+
+A separate, manual-only workflow can collect a small, explicitly requested set of
+Steam App IDs and country codes:
+**Actions → Experimental Steam regional price sample**. It is intentionally
+separate from the catalogue publisher.
+
+The collector uses an undocumented Steam Storefront endpoint, so it is an
+experimental research tool, not a production source. It is bounded to 50 App
+IDs and 8 countries per run, serializes and caches requests, respects HTTP 429
+backoff, and uploads an artifact retained for 14 days. It never writes to the
+public Pages site or the promotion feed.
+
+Its output preserves Steam's raw integer fields and formatted display values.
+Raw integers are not treated as ISO minor units until their semantics have been
+verified for every currency. See
+[the technical note](doc/technical/STEAM-REGIONAL-PRICE-COLLECTOR.md).

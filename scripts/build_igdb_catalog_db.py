@@ -741,9 +741,24 @@ def main() -> None:
 
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
-    index_rows = connection.execute(
-        "SELECT amethys_id, name, slug, genres_json, cover_url FROM games ORDER BY amethys_id"
-    )
+    storefront_game_ids = {
+        int(row["amethys_id"])
+        for row in connection.execute(
+            "SELECT amethys_id, store, external_id, store_url FROM game_stores"
+        )
+        if isinstance(row["external_id"], str)
+        and bool(row["external_id"].strip())
+        and isinstance(row["store_url"], str)
+        and is_valid_store_url(row["store_url"], row["store"])
+    }
+    index_rows = [
+        row
+        for row in connection.execute(
+            "SELECT amethys_id, name, slug, genres_json, cover_url FROM games ORDER BY amethys_id"
+        )
+        if int(row["amethys_id"]) in storefront_game_ids
+    ]
+    store_product_count = len(index_rows)
     promotions_by_game: dict[int, list[dict]] = {}
     for promotion in connection.execute(
         """SELECT promotion_id, amethys_id, store, external_id, current_price_minor,
@@ -884,7 +899,7 @@ def main() -> None:
 
     manifest = {
         "manifest_schema_version": 3,
-        "catalog_schema_version": 5,
+        "catalog_schema_version": 6,
         "catalog_version": generated_at,
         "generated_at": generated_at,
         "source": "IGDB",
